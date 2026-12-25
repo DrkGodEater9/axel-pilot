@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/axel-core", "crates/axel-app"]
+members = ["crates/axel-core", "crates/axel-windows", "crates/axel-app"]
 resolver = "2"
 
 [workspace.package]

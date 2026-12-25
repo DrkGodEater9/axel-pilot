@@ -1,6 +1,6 @@
 [package]
 name = "axel-app"
-description = "AxelPilot desktop application (Windows)"
+description = "AxelPilot desktop application"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -8,3 +8,9 @@ publish.workspace = true
 [[bin]]
 name = "axel-pilot"
 path = "src/main.rs"
+
+[dependencies]
+axel-core = { path = "../axel-core" }
+
+[target.'cfg(windows)'.dependencies]
+axel-windows = { path = "../axel-windows" }

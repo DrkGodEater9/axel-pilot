@@ -1,0 +1,75 @@
+//! The closed list of programs the assistant is allowed to open.
+
+use crate::text::normalize;
+
+/// A program the assistant may open.
+#[derive(Debug, PartialEq, Eq)]
+pub struct App {
+    pub id: &'static str,
+    /// Name shown and spoken to the person.
+    pub name: &'static str,
+    /// What Windows is asked to open. Never built from user input.
+    pub target: &'static str,
+    /// Ways people call it, already normalized.
+    aliases: &'static [&'static str],
+}
+
+pub const APPS: &[App] = &[
+    App {
+        id: "word",
+        name: "Word",
+        target: "winword",
+        aliases: &["word"],
+    },
+    App {
+        id: "excel",
+        name: "Excel",
+        target: "excel",
+        aliases: &["excel"],
+    },
+    App {
+        id: "notepad",
+        name: "Bloc de notas",
+        target: "notepad",
+        aliases: &["bloc de notas", "notas"],
+    },
+    App {
+        id: "calculator",
+        name: "Calculadora",
+        target: "calc",
+        aliases: &["calculadora"],
+    },
+    App {
+        id: "paint",
+        name: "Paint",
+        target: "mspaint",
+        aliases: &["paint", "dibujo"],
+    },
+    App {
+        id: "chrome",
+        name: "Chrome",
+        target: "chrome",
+        aliases: &["chrome", "google chrome"],
+    },
+    App {
+        id: "edge",
+        name: "Edge",
+        target: "msedge",
+        aliases: &["edge", "internet", "el internet"],
+    },
+];
+
+/// Finds a program by what the person called it, ignoring a leading article.
+pub fn find(spoken: &str) -> Option<&'static App> {
+    let spoken = normalize(spoken);
+    let name = ["el ", "la "]
+        .iter()
+        .find_map(|article| spoken.strip_prefix(article))
+        .unwrap_or(&spoken);
+    APPS.iter()
+        .find(|app| app.aliases.iter().any(|&a| a == name || a == spoken))
+}
+
+pub fn by_id(id: &str) -> Option<&'static App> {
+    APPS.iter().find(|app| app.id == id)
+}
