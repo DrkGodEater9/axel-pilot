@@ -1,21 +1,23 @@
 //! Windows side of AxelPilot. On other systems this crate is empty.
 #![cfg(windows)]
 
+mod app;
 mod finder;
 mod launcher;
 mod overlay;
+mod signals;
 mod speaker;
+mod voice;
+mod window;
 
-pub use finder::WinGuide;
-pub use launcher::WinDesktop;
-pub use speaker::WinSpeaker;
+pub use app::run;
 
 use windows_sys::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 
 /// Call once at start so the neon frame lands correctly on zoomed screens.
-pub fn enable_high_dpi() {
+fn enable_high_dpi() {
     // SAFETY: takes a predefined constant and no pointers.
     unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
 }

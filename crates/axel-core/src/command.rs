@@ -58,6 +58,14 @@ pub fn parse(input: &str) -> Command {
     Command::Unknown
 }
 
+/// Words that interrupt whatever the assistant is doing.
+pub fn is_stop(input: &str) -> bool {
+    matches!(
+        normalize(input).as_str(),
+        "para" | "pare" | "parar" | "cancelar" | "cancela"
+    )
+}
+
 /// If `input` starts with one of the prefixes, returns the rest with its original
 /// spelling (accents and capitals matter in a web search).
 fn after(input: &str, prefixes: &[&str]) -> Option<String> {
@@ -129,6 +137,12 @@ mod tests {
     fn programs_outside_the_catalog_are_never_opened() {
         assert_eq!(parse("abre cmd"), Command::Unknown);
         assert_eq!(parse("abre"), Command::Unknown);
+    }
+
+    #[test]
+    fn stop_words_are_exact() {
+        assert!(is_stop("Pare"));
+        assert!(!is_stop("busca para qué sirve"));
     }
 
     #[test]

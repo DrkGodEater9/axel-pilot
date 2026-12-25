@@ -1,0 +1,97 @@
+//! Puts the window, the microphone and the assistant together.
+
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::Arc;
+use std::thread;
+
+use axel_core::assistant::{Assistant, Flow};
+use axel_core::command::{self, Command};
+
+use crate::finder::WinGuide;
+use crate::launcher::WinDesktop;
+use crate::signals::Signals;
+use crate::speaker::WinSpeaker;
+use crate::voice::Listener;
+use crate::window::{Input, Ui, Window};
+
+/// Folder with the speech model, next to the program.
+fn model_dir() -> PathBuf {
+    let exe = std::env::current_exe().unwrap_or_default();
+    exe.parent().unwrap_or(&exe).join("model")
+}
+
+/// Runs AxelPilot until the window is closed.
+pub fn run() -> Result<(), String> {
+    crate::enable_high_dpi();
+    let signals = Arc::new(Signals::default());
+    let (sender, receiver) = channel();
+    let window = Window::create(sender.clone(), signals.clone())?;
+    let ui = window.ui();
+
+    {
+        let (ui, signals) = (ui.clone(), signals.clone());
+        // Not joined: it ends with the process.
+        thread::spawn(move || assist(receiver, ui, signals));
+    }
+
+    // Listening starts on its own; if it fails, typing still works.
+    let heard = ui.clone();
+    let listener = Listener::start(&model_dir(), move |text| {
+        if command::is_stop(&text) {
+            signals.cancel.store(true, Ordering::Relaxed);
+        } else if !signals.is_deaf() {
+            heard.show_heard(&text);
+            // The assistant thread only ends when the program does.
+            let _ = sender.send(Input { text, spoken: true });
+        }
+    });
+    match &listener {
+        Ok(_) => ui.show_status("Le escucho"),
+        Err(error) => ui.show_status(&format!("Sin voz ({error}). Escriba abajo.")),
+    }
+
+    window.run();
+    drop(listener);
+    Ok(())
+}
+
+/// The assistant has its own thread so the window never freezes.
+fn assist(inputs: Receiver<Input>, ui: Arc<Ui>, signals: Arc<Signals>) {
+    let mut guide = match WinGuide::new(signals.clone()) {
+        Ok(guide) => guide,
+        Err(error) => {
+            ui.show_said(&format!("No pude iniciar la accesibilidad: {error}"));
+            return;
+        }
+    };
+    guide.set_own_window(ui.window());
+    let speaker = WinSpeaker::new(ui.clone(), signals.clone());
+    let mut assistant = Assistant::new(WinDesktop, guide, speaker);
+    assistant.greet();
+
+    while let Ok(input) = inputs.recv() {
+        let understood = command::parse(&input.text) != Command::Unknown;
+        // Background talk and the television must not make Axel answer.
+        if input.spoken && !understood {
+            continue;
+        }
+        if understood {
+            ui.go_to_corner();
+        }
+        signals.cancel.store(false, Ordering::Relaxed);
+        if assistant.handle(&input.text) == Flow::Quit {
+            ui.close();
+            break;
+        }
+        // Discard what was heard while busy; keep what was typed.
+        let typed: Vec<Input> = inputs.try_iter().filter(|i| !i.spoken).collect();
+        for late in typed {
+            if assistant.handle(&late.text) == Flow::Quit {
+                ui.close();
+                return;
+            }
+        }
+    }
+}

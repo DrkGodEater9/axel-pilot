@@ -7,7 +7,9 @@ publish.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 axel-core = { path = "../axel-core" }
+cpal = "0.18"
 uiautomation = "0.26"
+vosk = "0.3"
 windows = { version = "0.101", features = ["Win32_Media_Speech", "Win32_System_Com"] }
 windows-sys = { version = "0.101", features = [
   "Win32_Foundation",

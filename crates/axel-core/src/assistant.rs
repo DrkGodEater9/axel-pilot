@@ -31,10 +31,6 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
         }
     }
 
-    pub fn guide_mut(&mut self) -> &mut G {
-        &mut self.guide
-    }
-
     pub fn greet(&mut self) {
         self.say(msg::GREETING);
     }
