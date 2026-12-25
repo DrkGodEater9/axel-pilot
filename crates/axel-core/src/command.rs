@@ -21,22 +21,58 @@ pub enum Command {
 }
 
 const TEACH: &[&str] = &[
+    "enseñame como abrir",
+    "como entro a",
+    "como abrir",
     "quiero abrir",
     "enseñame a abrir",
     "como abro",
     "como se abre",
 ];
-const OPEN: &[&str] = &["abreme", "abrir", "abre"];
-const SEARCH: &[&str] = &["buscame", "buscar", "busca"];
-const SHOW: &[&str] = &["señala", "muestrame", "donde esta"];
-const LESSON: &[&str] = &["enseñame a", "como hago para", "quiero"];
+const OPEN: &[&str] = &[
+    "abreme",
+    "abrame",
+    "abrime",
+    "abrir",
+    "abre",
+    "abra",
+    "quiero usar",
+    "entrar a",
+    "entra a",
+    "entre a",
+];
+const SEARCH: &[&str] = &[
+    "buscame",
+    "busqueme",
+    "buscar",
+    "busque",
+    "busca",
+    "investigame",
+    "investiga",
+];
+const SHOW: &[&str] = &[
+    "señalame",
+    "señala",
+    "señale",
+    "muestrame",
+    "muestreme",
+    "enseñame donde esta",
+    "donde esta",
+    "donde queda",
+];
+const LESSON: &[&str] = &["enseñame a", "como hago para", "como", "quiero"];
 
 pub fn parse(input: &str) -> Command {
-    let clean = input.trim().trim_matches(|c| "¿?¡!.,".contains(c)).trim();
+    let clean = direct(input);
+    let clean = clean.as_str();
     match normalize(clean).as_str() {
-        "salir" | "adios" => return Command::Quit,
-        "repite" | "repitame" | "otra vez" => return Command::Repeat,
-        "ayuda" => return Command::Help,
+        "salir" | "adios" | "chao" | "chau" | "hasta luego" | "cierrate" => return Command::Quit,
+        "repite" | "repita" | "repitame" | "repitalo" | "otra vez" | "no entendi" | "como dijo" => {
+            return Command::Repeat
+        }
+        "ayuda" | "ayudame" | "que puedes hacer" | "que puede hacer" | "que sabes hacer" => {
+            return Command::Help
+        }
         _ => {}
     }
     // Order matters: "quiero abrir" must win over "quiero".
@@ -61,9 +97,62 @@ pub fn parse(input: &str) -> Command {
 /// Words that interrupt whatever the assistant is doing.
 pub fn is_stop(input: &str) -> bool {
     matches!(
-        normalize(input).as_str(),
-        "para" | "pare" | "parar" | "cancelar" | "cancela"
+        normalize(&direct(input)).as_str(),
+        "para"
+            | "pare"
+            | "parar"
+            | "cancelar"
+            | "cancela"
+            | "detente"
+            | "detengase"
+            | "alto"
+            | "ya no"
     )
+}
+
+/// A word without the punctuation around it, ready to compare.
+fn bare(word: &str) -> String {
+    normalize(word.trim_matches(|c: char| !c.is_alphanumeric()))
+}
+
+/// Removes greetings and courtesies: "oye Axel, me puedes abrir Word, por favor"
+/// means the same as "abrir Word".
+pub(crate) fn direct(input: &str) -> String {
+    const OPENERS: &[&str] = &[
+        "oye", "hola", "axel", "porfa", "porfavor", "puedes", "puede", "podrias", "podria", "me",
+        "necesito", "ayudame", "ayudas",
+    ];
+    let mut words: Vec<&str> = input.split_whitespace().collect();
+    loop {
+        match words.as_slice() {
+            [first, second, rest @ ..] if bare(first) == "por" && bare(second) == "favor" => {
+                words = rest.to_vec()
+            }
+            [first, second, rest @ ..]
+                if matches!(bare(first).as_str(), "ayudame" | "ayudas") && bare(second) == "a" =>
+            {
+                words = rest.to_vec()
+            }
+            [first, rest @ ..] if !rest.is_empty() && OPENERS.contains(&bare(first).as_str()) => {
+                words = rest.to_vec()
+            }
+            [rest @ .., first, second] if bare(first) == "por" && bare(second) == "favor" => {
+                words = rest.to_vec()
+            }
+            [rest @ .., last]
+                if !rest.is_empty()
+                    && matches!(bare(last).as_str(), "porfa" | "porfavor" | "axel") =>
+            {
+                words = rest.to_vec()
+            }
+            _ => break,
+        }
+    }
+    words
+        .join(" ")
+        .trim_matches(|c| "¿?¡!.,".contains(c))
+        .trim()
+        .to_owned()
 }
 
 /// If `input` starts with one of the prefixes, returns the rest with its original
@@ -100,6 +189,26 @@ mod tests {
 
     fn app(id: &str) -> &'static App {
         catalog::by_id(id).expect("known app")
+    }
+
+    #[test]
+    fn courtesies_and_other_words_mean_the_same() {
+        for phrase in [
+            "Oye Axel, me puedes abrir Word, por favor",
+            "necesito abrir el programa Word",
+            "quiero usar Word",
+            "¿Ábrame Word?",
+        ] {
+            assert_eq!(parse(phrase), Command::Open(app("word")), "{phrase}");
+        }
+        assert_eq!(parse("¿cómo entro a Word?"), Command::Teach(app("word")));
+        assert_eq!(parse("chao"), Command::Quit);
+        assert_eq!(parse("no entendí"), Command::Repeat);
+        assert_eq!(
+            parse("por favor búsqueme recetas"),
+            Command::Search("recetas".into())
+        );
+        assert!(is_stop("Axel, detente por favor"));
     }
 
     #[test]

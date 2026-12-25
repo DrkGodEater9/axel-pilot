@@ -215,6 +215,21 @@ mod tests {
     }
 
     #[test]
+    fn everyday_words_reach_the_lessons() {
+        let a = assistant(GuideOutcome::Clicked);
+        for phrase in [
+            "no veo las letras",
+            "me pone una foto",
+            "como pongo negrita",
+            "oye axel, imprime esto por favor",
+            "quiero sumar estos números",
+        ] {
+            assert!(a.understands(phrase), "{phrase}");
+        }
+        assert!(!a.understands("como estas"));
+    }
+
+    #[test]
     fn background_talk_is_ignored_and_formulas_wait_for_ai() {
         let mut a = assistant(GuideOutcome::Clicked);
         assert!(!a.understands("quiero comer algo"));

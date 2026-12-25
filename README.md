@@ -30,11 +30,11 @@ You need Windows 10 or 11, a microphone (optional, you can type) and a GitHub ac
 
 The program is not signed, so Windows may warn you the first time.
 
-A window opens in the middle of the screen, says hello and starts listening. After the first command it becomes a ball in the top right corner, with a speech bubble for each answer. Click the ball to get the window back.
+A window opens in the middle of the screen, says hello and starts listening. After the first command it becomes a ball in the top right corner, with a speech bubble for each answer. Under the ball, a label shows that the microphone is on and a **Cerrar** button closes Axel. Click the ball to get the window back.
 
 ## What you can say
 
-Say it or type it. Highlighting means a glowing frame around the button you have to click.
+Say it or type it. Courtesies and common variants work too: "me puedes abrir Word, por favor" or "no veo las letras". Highlighting means a glowing frame around the button you have to click.
 
 | Phrase | What happens |
 | --- | --- |

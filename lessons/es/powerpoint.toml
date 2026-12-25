@@ -2,7 +2,7 @@
 # https://support.microsoft.com/es-es/powerpoint
 
 [[lesson]]
-phrases = ["agregar una diapositiva", "nueva diapositiva", "poner otra diapositiva"]
+phrases = ["agregar una diapositiva", "nueva diapositiva", "poner otra diapositiva", "otra diapositiva"]
 
 [[lesson.steps]]
 say = "En PowerPoint, haga clic en la pestaña Inicio."
@@ -13,7 +13,7 @@ say = "Ahora haga clic en Nueva diapositiva."
 click = ["Nueva diapositiva", "New Slide"]
 
 [[lesson]]
-phrases = ["mostrar la presentacion", "presentar las diapositivas", "empezar la presentacion"]
+phrases = ["mostrar la presentacion", "presentar las diapositivas", "empezar la presentacion", "presentar", "mostrar las diapositivas"]
 
 [[lesson.steps]]
 say = "Haga clic en la pestaña Presentación con diapositivas."
