@@ -1,39 +1,75 @@
 # AxelPilot
 
-Voice-guided PC assistant that teaches older and less tech-savvy people step by step.
+Voice-guided Windows assistant that teaches older and less tech-savvy people to use their PC, step by step.
 
-**Status:** first prototype, not yet tried with real users. See the [roadmap](docs/roadmap.md).
+```text
+Usted: abre power point
+Axel: Abriendo PowerPoint.
+```
+
+Axel speaks Spanish. It recognizes speech on the PC itself and uses no AI model yet.
+
+**Status:** first prototype. It builds and passes its tests on Windows, but has not been tried on a real PC. See the [roadmap](docs/roadmap.md).
+
+## Contents
+
+- [Try it without programming](#try-it-without-programming)
+- [What you can say](#what-you-can-say)
+- [Build it yourself](#build-it-yourself)
+- [If something fails](#if-something-fails)
+- [Development](#development)
 
 ## Try it without programming
 
-1. Open the latest green run in the repository's **Actions** tab and download `axel-pilot-windows`.
-2. Extract the whole zip to a folder.
-3. Double-click `axel-pilot.exe`. To get a desktop shortcut: right-click it, **Send to > Desktop**.
+You need Windows 10 or 11, a microphone (optional, you can type) and a GitHub account to download the file.
+
+1. Open the latest green run in the repository's [Actions tab](https://github.com/DrkGodEater9/axel-pilot/actions).
+2. Download `axel-pilot-windows` at the bottom of the page.
+3. Extract the whole zip to a folder. The program needs the files next to it.
+4. Double-click `axel-pilot.exe`. For a desktop shortcut: right-click it, **Send to > Desktop**.
 
 The program is not signed, so Windows may warn you the first time.
 
-## What it does
+A window opens in the middle of the screen, says hello and starts listening. After the first command it becomes a ball in the top right corner, with a speech bubble for each answer. Click the ball to get the window back.
 
-A small window opens in the middle of the screen and listens right away. You can also type in the box at the bottom. After the first command it becomes a ball in the top right corner, with a speech bubble for each answer. Click the ball to get the window back.
+## What you can say
 
-| Say or type | What happens |
+Say it or type it. Highlighting means a glowing frame around the button you have to click.
+
+| Phrase | What happens |
 | --- | --- |
 | `abre Word` | Opens the program |
-| `quiero abrir Word` | Highlights each button to click |
-| `busca recetas de natilla` | Searches the web in your browser |
+| `quiero abrir Word` | Highlights each button to open it yourself |
+| `busca recetas de natilla` | Searches Google in your browser |
 | `señala Archivo` | Highlights that button |
-| `enséñame a guardar un documento` | Step-by-step lesson in Notepad |
-| `poner negrita`, `insertar una imagen`, `imprimir` | Word lessons |
-| `sumar en Excel`, `ordenar una lista` | Excel lessons |
-| `nueva diapositiva`, `empezar la presentación` | PowerPoint lessons |
-| `repite`, `ayuda`, `salir` | What they say |
+| `repite` | Says the last answer again |
+| `ayuda` | Gives examples |
+| `salir` | Closes Axel |
 | `pare` or the Esc key | Stops the current step |
 
-Speech is recognized on your PC; no audio leaves it.
+It can open Word, Excel, PowerPoint, Notepad, Calculator, Paint, Chrome and Edge.
+
+### Lessons
+
+Open the program first, then ask. Axel highlights each button and waits for your click.
+
+| Program | Phrases |
+| --- | --- |
+| Word | `poner negrita`, `centrar el texto`, `agrandar la letra`, `insertar una imagen`, `insertar una tabla`, `imprimir` |
+| Excel | `sumar en Excel`, `ordenar una lista`, `poner bordes` |
+| PowerPoint | `nueva diapositiva`, `empezar la presentación` |
+| Notepad | `enséñame a guardar un documento` |
+
+Button names have not all been checked against real Office installations. If Axel cannot find one, it says so.
 
 ## Build it yourself
 
-Requirements: Windows 10 or 11, [Rust](https://rustup.rs) stable with the Visual Studio C++ Build Tools, and [Git](https://git-scm.com/download/win).
+Requirements:
+
+- Windows 10 or 11
+- [Rust](https://rustup.rs), stable toolchain, with the Visual Studio C++ Build Tools its installer asks for
+- [Git](https://git-scm.com/download/win)
+- An internet connection for the setup step
 
 ```sh
 git clone https://github.com/DrkGodEater9/axel-pilot.git
@@ -42,7 +78,22 @@ powershell -ExecutionPolicy Bypass -File scripts/setup.ps1
 cargo run -p axel-app
 ```
 
-On Linux or macOS, `cargo run -p axel-app` starts a text rehearsal that only prints the actions.
+`setup.ps1` downloads the [Vosk](https://alphacephei.com/vosk/) speech library and its small Spanish model into `vendor/`, and copies them next to the program. Set `VOSK_LIB_DIR` only if you keep the library somewhere else.
+
+For a release build, run `cargo build --release`. The result is `target/release/axel-pilot.exe`.
+
+On Linux or macOS, `cargo run -p axel-app` starts a text rehearsal that only prints what it would do. It needs no setup step.
+
+## If something fails
+
+| What you see | What to do |
+| --- | --- |
+| `Sin voz (falta la carpeta del modelo de voz)` | Keep the `model` folder next to the program. When building, run `setup.ps1` |
+| `Sin voz (no hay micrófono)` | Connect a microphone and reopen Axel, or type in the box |
+| Axel does not react to your voice | Check that Windows lets desktop apps use the microphone |
+| `No encontré ese botón en la pantalla.` | Open the program, keep its window in front and ask again |
+| `Para eso necesito la inteligencia artificial` | Formulas need AI, which is not connected yet |
+| The build cannot find `libvosk` | Run `setup.ps1` from the repository root |
 
 ## Development
 
@@ -52,10 +103,14 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
-Every push to `main` and every pull request runs these on Windows. The run's page offers the built program as a download.
+Pull requests and pushes to `main` run these on Windows and offer the built program as a download.
 
-## Documentation
+Lessons are plain text files in [`lessons/es/`](lessons/es), so adding one needs no new logic. A new file also has to be listed in [`lesson.rs`](crates/axel-core/src/lesson.rs).
 
 - [Architecture](docs/architecture.md)
 - [Roadmap](docs/roadmap.md)
 - [Contributing](CONTRIBUTING.md)
+
+## License
+
+No license yet, so all rights are reserved by the author.
