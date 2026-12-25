@@ -2,7 +2,12 @@
 # Used by CI to see the app on a real Windows desktop.
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type -Namespace Smoke -Name Win -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);'
+Add-Type -Namespace Smoke -Name Win -MemberDefinition @"
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, string l);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+"@
 New-Item -ItemType Directory -Force screens | Out-Null
 
 function Save-Screen($name) {
@@ -25,10 +30,11 @@ $app.Refresh()
 "memory: $([math]::Round($app.WorkingSet64 / 1MB)) MB"
 Save-Screen "1-start"
 
-(New-Object -ComObject WScript.Shell).AppActivate($app.Id) | Out-Null
-Start-Sleep 1
+$edit = [Smoke.Win]::FindWindowEx($app.MainWindowHandle, [IntPtr]::Zero, "Edit", [NullString]::Value)
 # 0xF1 is n with tilde, spelled out so the file encoding does not matter.
-[System.Windows.Forms.SendKeys]::SendWait("ens" + [char]0xE9 + [char]0xF1 + "ame a guardar un documento{ENTER}")
+$text = "ens" + [char]0xE9 + [char]0xF1 + "ame a guardar un documento"
+[Smoke.Win]::SendMessage($edit, 0x000C, [IntPtr]::Zero, $text) | Out-Null
+[Smoke.Win]::PostMessage($edit, 0x0100, [IntPtr]13, [IntPtr]::Zero) | Out-Null
 $frame = $false
 for ($i = 0; $i -lt 150 -and -not $frame; $i++) {
     Start-Sleep -Milliseconds 100

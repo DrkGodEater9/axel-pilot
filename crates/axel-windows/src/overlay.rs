@@ -66,7 +66,7 @@ unsafe extern "system" fn window_proc(
     0
 }
 
-fn key_down(key: u16) -> bool {
+pub(crate) fn key_down(key: u16) -> bool {
     // SAFETY: no pointers involved.
     unsafe { GetAsyncKeyState(i32::from(key)) < 0 }
 }

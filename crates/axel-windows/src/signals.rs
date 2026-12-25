@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 pub struct Signals {
     /// The person said "pare".
     pub cancel: AtomicBool,
+    /// A new request: its first sentence cuts off older speech.
+    pub interrupt: AtomicBool,
     /// Duration of the last button search, to measure slow PCs.
     pub search_ms: AtomicU64,
     deaf_until: Mutex<Option<Instant>>,
@@ -15,11 +17,16 @@ pub struct Signals {
 
 impl Signals {
     /// Stops listening while our own voice is playing, so Axel does not obey itself.
-    pub fn deafen_for(&self, text: &str) {
+    pub fn deafen_for(&self, text: &str, interrupting: bool) {
         let length = u64::try_from(text.chars().count()).unwrap_or(u64::MAX);
         let time = Duration::from_millis(length.saturating_mul(70).saturating_add(600));
         if let Ok(mut until) = self.deaf_until.lock() {
-            *until = Instant::now().checked_add(time);
+            // Queued sentences add up.
+            let now = Instant::now();
+            let start = until
+                .filter(|&end| !interrupting && end > now)
+                .unwrap_or(now);
+            *until = start.checked_add(time);
         }
     }
 

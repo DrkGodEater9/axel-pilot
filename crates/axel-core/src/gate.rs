@@ -15,6 +15,7 @@ pub struct SilenceGate {
     rate: f32,
     noise: f32,
     open_for: f32,
+    closed: bool,
     quiet: VecDeque<Vec<i16>>,
     quiet_samples: usize,
 }
@@ -25,9 +26,15 @@ impl SilenceGate {
             rate: sample_rate.max(1) as f32,
             noise: 40.0,
             open_for: 0.0,
+            closed: false,
             quiet: VecDeque::new(),
             quiet_samples: 0,
         }
+    }
+
+    /// True once after each time the gate shuts: the sentence is over.
+    pub fn take_closed(&mut self) -> bool {
+        std::mem::take(&mut self.closed)
     }
 
     /// Returns the audio that is worth recognizing, in order.
@@ -52,6 +59,7 @@ impl SilenceGate {
         }
         if self.open_for > 0.0 {
             self.open_for -= seconds;
+            self.closed = self.open_for <= 0.0;
             return vec![chunk];
         }
         self.quiet_samples += chunk.len();
@@ -96,6 +104,8 @@ mod tests {
         assert_eq!(gate.push(chunk(2000)).len(), 6);
         let after = passed(&mut gate, 30, 50);
         assert!((15..=16).contains(&after), "{after}");
+        assert!(gate.take_closed());
+        assert!(!gate.take_closed());
     }
 
     #[test]

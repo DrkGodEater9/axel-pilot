@@ -52,6 +52,14 @@ impl Listener {
                         }
                     }
                 }
+                // No more audio is coming: collect what is still pending.
+                if gate.take_closed() {
+                    if let Some(result) = recognizer.final_result().single() {
+                        if !result.text.is_empty() {
+                            on_sentence(result.text.to_owned());
+                        }
+                    }
+                }
             }
         });
 

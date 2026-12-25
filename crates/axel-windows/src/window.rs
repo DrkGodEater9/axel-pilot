@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use axel_core::command;
 use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -216,6 +217,13 @@ unsafe fn submit(edit: HWND) {
         return;
     }
     SetWindowTextW(edit, [0u16].as_ptr());
+    // A stop word cannot wait in line behind the step it has to stop.
+    if command::is_stop(&text) {
+        if let Some(ui) = UI.get() {
+            ui.signals.cancel.store(true, Ordering::Relaxed);
+        }
+        return;
+    }
     if let Some(input) = INPUT.get() {
         // The assistant thread only ends when the program does.
         let _ = input.send(Input {
@@ -236,7 +244,7 @@ const CARD_STYLE: u32 = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
 /// The card with title bar, in the middle of the screen.
 unsafe fn show_card(window: HWND) {
     let area = work_area();
-    let (width, height) = (scale(440), scale(520));
+    let (width, height) = (scale(440), scale(520).min(area.bottom - area.top));
     SetWindowRgn(window, std::ptr::null_mut(), 0);
     SetWindowLongPtrW(window, GWL_STYLE, (CARD_STYLE | WS_VISIBLE) as _);
     ShowWindow(GetWindow(window, GW_CHILD), SW_SHOW);
