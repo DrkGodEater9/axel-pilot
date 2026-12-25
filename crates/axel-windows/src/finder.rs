@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use axel_core::ports::{Guide, GuideOutcome, Place};
 use axel_core::text::score;
 use uiautomation::types::{ControlType, Handle, TreeScope, UIProperty};
+use uiautomation::variants::Variant;
 use uiautomation::UIAutomation;
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetForegroundWindow};
@@ -59,17 +60,18 @@ impl WinGuide {
         for property in [
             UIProperty::Name,
             UIProperty::ControlType,
-            UIProperty::IsOffscreen,
             UIProperty::BoundingRectangle,
         ] {
             cache.add_property(property)?;
         }
-        let everything = self.automation.create_true_condition()?;
+        // Let Windows drop hidden controls, so less data crosses processes.
+        let visible = self.automation.create_property_condition(
+            UIProperty::IsOffscreen,
+            Variant::from(false),
+            None,
+        )?;
         let mut best: Option<(u8, RECT)> = None;
-        for element in root.find_all_build_cache(TreeScope::Descendants, &everything, &cache)? {
-            if element.is_cached_offscreen().unwrap_or(true) {
-                continue;
-            }
+        for element in root.find_all_build_cache(TreeScope::Descendants, &visible, &cache)? {
             let Ok(name) = element.get_cached_name() else {
                 continue;
             };
@@ -113,11 +115,14 @@ impl Guide for WinGuide {
     fn point_and_wait(&mut self, names: &[String], place: Place) -> GuideOutcome {
         // The window may still be opening, so keep looking for a while.
         let started = Instant::now();
+        // A short first pause lets the last click take effect.
+        let mut pause = Duration::from_millis(100);
         while started.elapsed() < SEARCH_TIMEOUT {
             if self.signals.cancelled() {
                 return GuideOutcome::Cancelled;
             }
-            sleep(Duration::from_millis(500));
+            sleep(pause);
+            pause = Duration::from_millis(400);
             let Some(window) = self.target_window(place) else {
                 continue;
             };

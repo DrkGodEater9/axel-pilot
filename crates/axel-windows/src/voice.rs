@@ -4,6 +4,8 @@ use std::path::Path;
 use std::sync::mpsc::{channel, Sender};
 use std::thread;
 
+use axel_core::gate::SilenceGate;
+
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, SizedSample, Stream, StreamConfig};
 use vosk::{DecodingState, Model, Recognizer};
@@ -37,14 +39,17 @@ impl Listener {
         thread::spawn(move || {
             // The model must live as long as the recognizer.
             let _model = model;
-            for samples in receiver {
-                let state = recognizer.accept_waveform(&samples);
-                if !matches!(state, Ok(DecodingState::Finalized)) {
-                    continue;
-                }
-                if let Some(result) = recognizer.result().single() {
-                    if !result.text.is_empty() {
-                        on_sentence(result.text.to_owned());
+            let mut gate = SilenceGate::new(rate);
+            for chunk in receiver {
+                for samples in gate.push(chunk) {
+                    let state = recognizer.accept_waveform(&samples);
+                    if !matches!(state, Ok(DecodingState::Finalized)) {
+                        continue;
+                    }
+                    if let Some(result) = recognizer.result().single() {
+                        if !result.text.is_empty() {
+                            on_sentence(result.text.to_owned());
+                        }
                     }
                 }
             }

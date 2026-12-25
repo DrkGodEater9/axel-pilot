@@ -113,6 +113,7 @@ pub(crate) fn point_at(target: RECT, signals: &Signals) -> GuideOutcome {
         let mut was_down = key_down(button);
         let started = Instant::now();
         let mut outcome = GuideOutcome::TimedOut;
+        let mut shown = 255;
         while started.elapsed() < WAIT {
             let mut message: MSG = std::mem::zeroed();
             while PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
@@ -124,7 +125,11 @@ pub(crate) fn point_at(target: RECT, signals: &Signals) -> GuideOutcome {
             } else {
                 170
             };
-            SetLayeredWindowAttributes(window, TRANSPARENT, alpha, LWA_COLORKEY | LWA_ALPHA);
+            // Redraw only when the blink changes.
+            if alpha != shown {
+                SetLayeredWindowAttributes(window, TRANSPARENT, alpha, LWA_COLORKEY | LWA_ALPHA);
+                shown = alpha;
+            }
 
             let down = key_down(button);
             let mut cursor = POINT { x: 0, y: 0 };
