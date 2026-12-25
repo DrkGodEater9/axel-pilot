@@ -1,0 +1,56 @@
+# Word lessons. Button names follow the Spanish ribbon; check against
+# https://support.microsoft.com/es-es/word
+
+[[lesson]]
+phrases = ["poner en negrita", "poner negrita", "letra en negrita en word"]
+
+[[lesson.steps]]
+say = "Primero seleccione las palabras. Después haga clic en Negrita."
+click = ["Negrita", "Bold"]
+
+[[lesson]]
+phrases = ["centrar el texto", "centrar texto", "centrar"]
+
+[[lesson.steps]]
+say = "Haga clic en Centrar."
+click = ["Centrar", "Center"]
+
+[[lesson]]
+phrases = ["agrandar la letra", "hacer la letra mas grande", "letra mas grande"]
+
+[[lesson.steps]]
+say = "Seleccione las palabras y haga clic en Aumentar tamaño de fuente."
+click = ["Aumentar tamaño de fuente", "Agrandar fuente", "Increase Font Size"]
+
+[[lesson]]
+phrases = ["insertar una imagen", "insertar una foto", "poner una foto en word"]
+
+[[lesson.steps]]
+say = "Con su documento de Word abierto, haga clic en la pestaña Insertar."
+click = ["Insertar", "Insert"]
+
+[[lesson.steps]]
+say = "Ahora haga clic en Imágenes."
+click = ["Imágenes", "Pictures"]
+
+[[lesson]]
+phrases = ["insertar una tabla", "hacer una tabla"]
+
+[[lesson.steps]]
+say = "Haga clic en la pestaña Insertar."
+click = ["Insertar", "Insert"]
+
+[[lesson.steps]]
+say = "Ahora haga clic en Tabla."
+click = ["Tabla", "Table"]
+
+[[lesson]]
+phrases = ["imprimir", "imprimir un documento"]
+
+[[lesson.steps]]
+say = "Haga clic en Archivo."
+click = ["Archivo", "Pestaña Archivo", "File"]
+
+[[lesson.steps]]
+say = "Ahora haga clic en Imprimir. Revise antes de enviar."
+click = ["Imprimir", "Print"]

@@ -23,6 +23,9 @@ A small window opens in the middle of the screen and listens right away. You can
 | `busca recetas de natilla` | Searches the web in your browser |
 | `señala Archivo` | Highlights that button |
 | `enséñame a guardar un documento` | Step-by-step lesson in Notepad |
+| `poner negrita`, `insertar una imagen`, `imprimir` | Word lessons |
+| `sumar en Excel`, `ordenar una lista` | Excel lessons |
+| `nueva diapositiva`, `empezar la presentación` | PowerPoint lessons |
 | `repite`, `ayuda`, `salir` | What they say |
 | `pare` or the Esc key | Stops the current step |
 

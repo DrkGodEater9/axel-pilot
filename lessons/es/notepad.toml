@@ -1,13 +1,14 @@
+[[lesson]]
 phrases = ["guardar un documento", "guardar", "guardar mi escrito"]
 
-[[steps]]
+[[lesson.steps]]
 say = "Vamos a guardar un documento. Primero abro el Bloc de notas."
 open = "notepad"
 
-[[steps]]
+[[lesson.steps]]
 say = "Haga clic en Archivo, arriba a la izquierda."
 click = ["Archivo", "File"]
 
-[[steps]]
+[[lesson.steps]]
 say = "Ahora haga clic en Guardar como."
 click = ["Guardar como", "Save as"]

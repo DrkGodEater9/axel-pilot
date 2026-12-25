@@ -31,6 +31,19 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
         }
     }
 
+    /// Whether a sentence is meant for Axel. Used to ignore background talk.
+    pub fn understands(&self, input: &str) -> bool {
+        match command::parse(input) {
+            Command::Unknown => self.find_lesson(input).is_some() || needs_ai(input),
+            Command::Lesson(phrase) => self.find_lesson(&phrase).is_some() || needs_ai(input),
+            _ => true,
+        }
+    }
+
+    fn find_lesson(&self, phrase: &str) -> Option<usize> {
+        self.lessons.iter().position(|l| l.matches(phrase))
+    }
+
     pub fn greet(&mut self) {
         self.say(msg::GREETING);
     }
@@ -62,7 +75,7 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
                 self.say(msg::GOODBYE);
                 return Flow::Quit;
             }
-            Command::Unknown => self.say(msg::UNKNOWN),
+            Command::Unknown => self.lesson(input),
         }
         Flow::Continue
     }
@@ -80,7 +93,7 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
     }
 
     fn lesson(&mut self, phrase: &str) {
-        match self.lessons.iter().position(|l| l.matches(phrase)) {
+        match self.find_lesson(phrase) {
             Some(index) => {
                 // Borrow the lesson list apart from `self` while running it.
                 let lessons = std::mem::take(&mut self.lessons);
@@ -89,6 +102,7 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
                 }
                 self.lessons = lessons;
             }
+            None if needs_ai(phrase) => self.say(msg::NEEDS_AI),
             None => self.say(msg::UNKNOWN),
         }
     }
@@ -120,6 +134,11 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
         self.say(problem);
         false
     }
+}
+
+/// Requests that only a language model could answer.
+fn needs_ai(input: &str) -> bool {
+    crate::text::normalize(input).contains("formula")
 }
 
 #[cfg(test)]
@@ -185,6 +204,24 @@ mod tests {
         a.handle("enséñame a guardar un documento");
         assert_eq!(a.guide.asked.len(), 1);
         assert_eq!(a.speaker.0.last().map(String::as_str), Some(msg::CANCELLED));
+    }
+
+    #[test]
+    fn office_tasks_work_without_ai() {
+        let mut a = assistant(GuideOutcome::Clicked);
+        a.handle("poner la negrita");
+        a.handle("enséñame a insertar una imagen");
+        assert_eq!(a.guide.asked.len(), 3);
+    }
+
+    #[test]
+    fn background_talk_is_ignored_and_formulas_wait_for_ai() {
+        let mut a = assistant(GuideOutcome::Clicked);
+        assert!(!a.understands("quiero comer algo"));
+        assert!(!a.understands("mañana llueve"));
+        assert!(a.understands("hazme una fórmula"));
+        a.handle("hazme una fórmula");
+        assert_eq!(a.speaker.0, [msg::NEEDS_AI]);
     }
 
     #[test]
