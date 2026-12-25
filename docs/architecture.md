@@ -10,7 +10,9 @@ AxelPilot targets older and less tech-savvy people on slow Windows PCs.
 - Nothing is sent, deleted, installed or bought without confirmation.
 - The app never types passwords or banking data.
 
-## Planned flow
+## Flow
+
+Step 3 (the model) is not built yet.
 
 1. Speech to text on the PC.
 2. Known command or lesson: run it locally.
@@ -23,4 +25,5 @@ AxelPilot targets older and less tech-savvy people on slow Windows PCs.
 | Crate | Contents |
 | --- | --- |
 | `axel-core` | Platform-independent logic, testable anywhere |
-| `axel-app` | Windows application |
+| `axel-windows` | Window, microphone, voice, UI Automation and neon overlay |
+| `axel-app` | Entry point |

@@ -15,6 +15,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
+use crate::signals::Signals;
 use crate::wide;
 
 /// Space between the control and the outer edge of the glow, in pixels.
@@ -71,7 +72,7 @@ fn key_down(key: u16) -> bool {
 }
 
 /// Shows the frame until the person clicks inside `target`, presses Esc or time runs out.
-pub(crate) fn point_at(target: RECT) -> GuideOutcome {
+pub(crate) fn point_at(target: RECT, signals: &Signals) -> GuideOutcome {
     let class = wide("AxelNeon");
     // SAFETY: `class` outlives every use; the window is created, pumped and
     // destroyed on this thread.
@@ -118,7 +119,7 @@ pub(crate) fn point_at(target: RECT) -> GuideOutcome {
                 DispatchMessageW(&message);
             }
             // Gentle blink.
-            let alpha = if (started.elapsed().as_millis() / 500) % 2 == 0 {
+            let alpha = if (started.elapsed().as_millis() / 500).is_multiple_of(2) {
                 255
             } else {
                 170
@@ -132,7 +133,7 @@ pub(crate) fn point_at(target: RECT) -> GuideOutcome {
                 outcome = GuideOutcome::Clicked;
                 break;
             }
-            if key_down(VK_ESCAPE) {
+            if key_down(VK_ESCAPE) || signals.cancelled() {
                 outcome = GuideOutcome::Cancelled;
                 break;
             }

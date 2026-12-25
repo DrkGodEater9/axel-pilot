@@ -19,7 +19,7 @@ pub const APPS: &[App] = &[
         id: "word",
         name: "Word",
         target: "winword",
-        aliases: &["word"],
+        aliases: &["word", "guor", "wor", "uord"],
     },
     App {
         id: "excel",
@@ -49,7 +49,7 @@ pub const APPS: &[App] = &[
         id: "chrome",
         name: "Chrome",
         target: "chrome",
-        aliases: &["chrome", "google chrome"],
+        aliases: &["chrome", "google chrome", "crom", "google"],
     },
     App {
         id: "edge",

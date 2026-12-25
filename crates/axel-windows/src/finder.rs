@@ -1,5 +1,7 @@
 //! Locates controls through UI Automation.
 
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -10,6 +12,7 @@ use uiautomation::UIAutomation;
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetForegroundWindow};
 
+use crate::signals::Signals;
 use crate::{overlay, wide};
 
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(10);
@@ -18,21 +21,21 @@ pub struct WinGuide {
     automation: UIAutomation,
     /// The assistant's own window, which is never searched.
     own_window: HWND,
+    signals: Arc<Signals>,
 }
 
 impl WinGuide {
-    pub fn new() -> Result<Self, String> {
+    pub(crate) fn new(signals: Arc<Signals>) -> Result<Self, String> {
         let automation = UIAutomation::new().map_err(|e| e.to_string())?;
         Ok(Self {
             automation,
             own_window: std::ptr::null_mut(),
+            signals,
         })
     }
 
-    /// Call right after the person types a command, while our window has the focus.
-    pub fn remember_own_window(&mut self) {
-        // SAFETY: no arguments; may return null.
-        self.own_window = unsafe { GetForegroundWindow() };
+    pub(crate) fn set_own_window(&mut self, window: isize) {
+        self.own_window = window as HWND;
     }
 
     fn target_window(&self, place: Place) -> Option<HWND> {
@@ -111,14 +114,18 @@ impl Guide for WinGuide {
         // The window may still be opening, so keep looking for a while.
         let started = Instant::now();
         while started.elapsed() < SEARCH_TIMEOUT {
+            if self.signals.cancelled() {
+                return GuideOutcome::Cancelled;
+            }
             sleep(Duration::from_millis(500));
             let Some(window) = self.target_window(place) else {
                 continue;
             };
             let attempt = Instant::now();
             if let Ok(Some(rect)) = self.search(window, names) {
-                println!("[búsqueda: {} ms]", attempt.elapsed().as_millis());
-                return overlay::point_at(rect);
+                let ms = u64::try_from(attempt.elapsed().as_millis()).unwrap_or(u64::MAX);
+                self.signals.search_ms.store(ms.max(1), Ordering::Relaxed);
+                return overlay::point_at(rect, &self.signals);
             }
         }
         GuideOutcome::NotFound

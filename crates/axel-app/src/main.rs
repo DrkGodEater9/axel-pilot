@@ -1,25 +1,16 @@
-//! Wires the assistant to the platform and reads commands.
+//! Entry point: the window on Windows, a text rehearsal elsewhere.
 
+// No console window when opened with a double click.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+#[cfg(not(windows))]
 mod console;
 #[cfg(not(windows))]
 mod dry_run;
 
 #[cfg(windows)]
-fn main() {
-    use axel_core::assistant::Assistant;
-    use axel_windows::{WinDesktop, WinGuide, WinSpeaker};
-
-    axel_windows::enable_high_dpi();
-    // The guide goes first: it initializes COM, which the voice also needs.
-    let guide = match WinGuide::new() {
-        Ok(guide) => guide,
-        Err(error) => {
-            eprintln!("No pude iniciar la accesibilidad de Windows: {error}");
-            return;
-        }
-    };
-    let mut assistant = Assistant::new(WinDesktop, guide, WinSpeaker::new());
-    console::run(&mut assistant, |a| a.guide_mut().remember_own_window());
+fn main() -> Result<(), String> {
+    axel_windows::run()
 }
 
 #[cfg(not(windows))]
@@ -28,5 +19,5 @@ fn main() {
 
     println!("Modo de prueba: sin Windows solo se muestran las acciones.");
     let mut assistant = Assistant::new(dry_run::DryRun, dry_run::DryRun, dry_run::DryRun);
-    console::run(&mut assistant, |_| {});
+    console::run(&mut assistant);
 }
