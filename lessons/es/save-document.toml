@@ -1,0 +1,13 @@
+phrases = ["guardar un documento", "guardar", "guardar mi escrito"]
+
+[[steps]]
+say = "Vamos a guardar un documento. Primero abro el Bloc de notas."
+open = "notepad"
+
+[[steps]]
+say = "Haga clic en Archivo, arriba a la izquierda."
+click = ["Archivo", "File"]
+
+[[steps]]
+say = "Ahora haga clic en Guardar como."
+click = ["Guardar como", "Save as"]
