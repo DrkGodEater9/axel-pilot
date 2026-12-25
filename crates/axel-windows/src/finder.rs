@@ -11,7 +11,10 @@ use uiautomation::types::{ControlType, Handle, TreeScope, UIProperty};
 use uiautomation::variants::Variant;
 use uiautomation::UIAutomation;
 use windows_sys::Win32::Foundation::{HWND, RECT};
-use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetForegroundWindow};
+use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
+use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use crate::signals::Signals;
 use crate::{overlay, wide};
@@ -43,11 +46,79 @@ impl WinGuide {
         // SAFETY: the class name is NUL-terminated and outlives the call.
         let window = unsafe {
             match place {
-                Place::Window => GetForegroundWindow(),
+                Place::Window => {
+                    let front = GetForegroundWindow();
+                    if front.is_null() || front == self.own_window {
+                        let behind = self.window_behind();
+                        if !behind.is_null() {
+                            SetForegroundWindow(behind);
+                        }
+                        behind
+                    } else {
+                        front
+                    }
+                }
                 Place::Taskbar => FindWindowW(wide("Shell_TrayWnd").as_ptr(), std::ptr::null()),
             }
         };
         (!window.is_null() && window != self.own_window).then_some(window)
+    }
+
+    /// The program the person was using: the highest ordinary window that is not ours.
+    unsafe fn window_behind(&self) -> HWND {
+        let mut window = GetTopWindow(std::ptr::null_mut());
+        while !window.is_null() {
+            let style = GetWindowLongPtrW(window, GWL_EXSTYLE) as u32;
+            let mut cloaked = 0u32;
+            DwmGetWindowAttribute(
+                window,
+                DWMWA_CLOAKED as u32,
+                std::ptr::addr_of_mut!(cloaked).cast(),
+                4,
+            );
+            if window != self.own_window
+                && IsWindowVisible(window) != 0
+                && IsIconic(window) == 0
+                && cloaked == 0
+                && style & (WS_EX_TOPMOST | WS_EX_TOOLWINDOW) == 0
+                && GetWindowTextLengthW(window) > 0
+            {
+                break;
+            }
+            window = GetWindow(window, GW_HWNDNEXT);
+        }
+        window
+    }
+
+    /// Moves the ball to the bottom when its bubble would hide the control.
+    fn make_room(&self, target: &RECT) {
+        // SAFETY: our own window; the rectangles are local.
+        unsafe {
+            let window = self.own_window;
+            if GetWindowLongPtrW(window, GWL_STYLE) as u32 & WS_POPUP == 0 {
+                return;
+            }
+            let mut area: RECT = std::mem::zeroed();
+            SystemParametersInfoW(SPI_GETWORKAREA, 0, std::ptr::addr_of_mut!(area).cast(), 0);
+            let mut own: RECT = std::mem::zeroed();
+            GetWindowRect(window, &mut own);
+            let height = own.bottom - own.top;
+            let top = area.top + 60 * GetDpiForSystem() as i32 / 96;
+            let covers = own.left < target.right
+                && target.left < own.right
+                && top < target.bottom
+                && target.top < top + height;
+            let y = if covers { area.bottom - height } else { top };
+            SetWindowPos(
+                window,
+                HWND_TOPMOST,
+                own.left,
+                y,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
     }
 
     /// Screen rectangle of the best match inside `window`.
@@ -118,7 +189,7 @@ impl Guide for WinGuide {
         // A short first pause lets the last click take effect.
         let mut pause = Duration::from_millis(100);
         while started.elapsed() < SEARCH_TIMEOUT {
-            if self.signals.cancelled() {
+            if self.signals.cancelled() || overlay::key_down(VK_ESCAPE) {
                 return GuideOutcome::Cancelled;
             }
             sleep(pause);
@@ -130,6 +201,7 @@ impl Guide for WinGuide {
             if let Ok(Some(rect)) = self.search(window, names) {
                 let ms = u64::try_from(attempt.elapsed().as_millis()).unwrap_or(u64::MAX);
                 self.signals.search_ms.store(ms.max(1), Ordering::Relaxed);
+                self.make_room(&rect);
                 return overlay::point_at(rect, &self.signals);
             }
         }

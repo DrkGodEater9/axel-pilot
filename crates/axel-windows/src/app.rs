@@ -1,6 +1,6 @@
 //! Puts the window, the microphone and the assistant together.
 
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
@@ -16,15 +16,19 @@ use crate::speaker::WinSpeaker;
 use crate::voice::Listener;
 use crate::window::{Input, Ui, Window};
 
-/// Folder with the speech model, next to the program.
-fn model_dir() -> PathBuf {
-    let exe = std::env::current_exe().unwrap_or_default();
-    exe.parent().unwrap_or(&exe).join("model")
-}
-
 /// Runs AxelPilot until the window is closed.
 pub fn run() -> Result<(), String> {
     crate::enable_high_dpi();
+    // The speech library cannot read paths with accents (C:\Users\Jos\u{e9}), so the
+    // model is opened by a relative name from the program's folder.
+    if let Some(folder) = std::env::current_exe()
+        .ok()
+        .as_deref()
+        .and_then(Path::parent)
+    {
+        // If this fails, loading the model reports it.
+        let _ = std::env::set_current_dir(folder);
+    }
     let signals = Arc::new(Signals::default());
     let (sender, receiver) = channel();
     let window = Window::create(sender.clone(), signals.clone())?;
@@ -49,7 +53,7 @@ pub fn run() -> Result<(), String> {
 /// Listening starts on its own; if it fails, typing still works.
 fn listen(sender: Sender<Input>, ui: Arc<Ui>, signals: Arc<Signals>) {
     let heard = ui.clone();
-    let listener = Listener::start(&model_dir(), move |text| {
+    let listener = Listener::start(Path::new("model"), move |text| {
         if command::is_stop(&text) {
             signals.cancel.store(true, Ordering::Relaxed);
         } else if !signals.is_deaf() {
@@ -94,14 +98,18 @@ fn assist(inputs: Receiver<Input>, ui: Arc<Ui>, signals: Arc<Signals>) {
             ui.go_to_corner();
         }
         signals.cancel.store(false, Ordering::Relaxed);
+        signals.interrupt.store(true, Ordering::Relaxed);
         if assistant.handle(&input.text) == Flow::Quit {
+            // Dropping the assistant lets the goodbye be spoken first.
+            drop(assistant);
             ui.close();
-            break;
+            return;
         }
         // Discard what was heard while busy; keep what was typed.
         let typed: Vec<Input> = inputs.try_iter().filter(|i| !i.spoken).collect();
         for late in typed {
             if assistant.handle(&late.text) == Flow::Quit {
+                drop(assistant);
                 ui.close();
                 return;
             }

@@ -1,5 +1,6 @@
 //! Speaks with the voice installed in Windows (SAPI). Text is always printed too.
 
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use axel_core::ports::Speaker;
@@ -35,7 +36,7 @@ impl WinSpeaker {
     pub fn finish(&self) {
         if let Some(voice) = &self.voice {
             // SAFETY: valid interface.
-            let _ = unsafe { voice.WaitUntilDone(5000) };
+            let _ = unsafe { voice.WaitUntilDone(8000) };
         }
     }
 }
@@ -43,10 +44,14 @@ impl WinSpeaker {
 impl Speaker for WinSpeaker {
     fn say(&mut self, text: &str) {
         self.ui.show_said(text);
-        self.signals.deafen_for(text);
+        let interrupting = self.signals.interrupt.swap(false, Ordering::Relaxed);
+        self.signals.deafen_for(text, interrupting);
         if let Some(voice) = &self.voice {
             let buffer = wide(text);
-            let flags = SPF_ASYNC.0 | SPF_PURGEBEFORESPEAK.0 | SPF_IS_NOT_XML.0;
+            let mut flags = SPF_ASYNC.0 | SPF_IS_NOT_XML.0;
+            if interrupting {
+                flags |= SPF_PURGEBEFORESPEAK.0;
+            }
             // SAFETY: `buffer` is NUL-terminated; SAPI copies it for async speech.
             let _ = unsafe { voice.Speak(PCWSTR(buffer.as_ptr()), flags as u32, None) };
         }
