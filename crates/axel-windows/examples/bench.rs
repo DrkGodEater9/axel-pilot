@@ -22,8 +22,10 @@ fn main() -> Result<(), String> {
         .ok_or("no es un WAV")?
         + 8;
     let speech: Vec<i16> = wav[start..]
-        .chunks_exact(2)
-        .map(|b| i16::from_le_bytes([b[0], b[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&b| i16::from_le_bytes(b))
         .collect();
     // A quiet room: faint hiss.
     let quiet: Vec<i16> = (0..RATE * 60)
