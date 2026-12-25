@@ -2,6 +2,7 @@
 # Used by CI to see the app on a real Windows desktop.
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -Namespace Smoke -Name Win -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);'
 New-Item -ItemType Directory -Force screens | Out-Null
 
 function Save-Screen($name) {
@@ -28,7 +29,14 @@ Save-Screen "1-start"
 Start-Sleep 1
 # 0xF1 is n with tilde, spelled out so the file encoding does not matter.
 [System.Windows.Forms.SendKeys]::SendWait("ens" + [char]0xE9 + [char]0xF1 + "ame a guardar un documento{ENTER}")
-Start-Sleep 6
+$frame = $false
+for ($i = 0; $i -lt 150 -and -not $frame; $i++) {
+    Start-Sleep -Milliseconds 100
+    $frame = [Smoke.Win]::FindWindow("AxelNeon", [NullString]::Value) -ne [IntPtr]::Zero
+}
+"notepad open: $([bool](Get-Process notepad -ErrorAction SilentlyContinue))"
+"neon frame shown: $frame"
+Start-Sleep 1
 Save-Screen "2-lesson"
 $app.Refresh()
 "still running: $(-not $app.HasExited)"

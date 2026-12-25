@@ -35,6 +35,16 @@ fn main() -> Result<(), String> {
     let loading = Instant::now();
     let model = Model::new(&model_dir).ok_or("no pude cargar el modelo")?;
     println!("model load: {:.2} s", loading.elapsed().as_secs_f32());
+    let memory = format!("(Get-Process -Id {}).WorkingSet64", std::process::id());
+    let output = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", &memory])
+        .output()
+        .map_err(|e| e.to_string())?;
+    let bytes: u64 = String::from_utf8_lossy(&output.stdout)
+        .trim()
+        .parse()
+        .unwrap_or(0);
+    println!("memory with model: {} MB", bytes / 1_048_576);
 
     for (name, audio) in [("quiet room", &quiet), ("speech", &speech)] {
         for gated in [false, true] {
