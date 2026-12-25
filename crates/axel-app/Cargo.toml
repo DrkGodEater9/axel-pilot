@@ -1,0 +1,10 @@
+[package]
+name = "axel-app"
+description = "AxelPilot desktop application (Windows)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "axel-pilot"
+path = "src/main.rs"

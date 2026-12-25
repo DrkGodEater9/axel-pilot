@@ -1,0 +1,13 @@
+/target/
+*.pdb
+
+# Local secrets and settings
+.env
+.env.*
+!.env.example
+
+# Editors and OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
