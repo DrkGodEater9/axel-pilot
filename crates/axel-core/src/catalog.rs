@@ -28,6 +28,12 @@ pub const APPS: &[App] = &[
         aliases: &["excel"],
     },
     App {
+        id: "powerpoint",
+        name: "PowerPoint",
+        target: "powerpnt",
+        aliases: &["powerpoint", "power point", "pawer point", "diapositivas"],
+    },
+    App {
         id: "notepad",
         name: "Bloc de notas",
         target: "notepad",
