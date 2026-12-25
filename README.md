@@ -14,7 +14,7 @@ The program is not signed, so Windows may warn you the first time.
 
 ## What it does
 
-A small window opens in the middle of the screen and listens right away. You can also type in the box at the bottom. After the first command it moves to the top right corner.
+A small window opens in the middle of the screen and listens right away. You can also type in the box at the bottom. After the first command it becomes a ball in the top right corner, with a speech bubble for each answer. Click the ball to get the window back.
 
 | Say or type | What happens |
 | --- | --- |
