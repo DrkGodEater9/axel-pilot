@@ -1,0 +1,24 @@
+# PowerPoint lessons.
+# https://support.microsoft.com/es-es/powerpoint
+
+[[lesson]]
+phrases = ["agregar una diapositiva", "nueva diapositiva", "poner otra diapositiva"]
+
+[[lesson.steps]]
+say = "En PowerPoint, haga clic en la pestaña Inicio."
+click = ["Inicio", "Home"]
+
+[[lesson.steps]]
+say = "Ahora haga clic en Nueva diapositiva."
+click = ["Nueva diapositiva", "New Slide"]
+
+[[lesson]]
+phrases = ["mostrar la presentacion", "presentar las diapositivas", "empezar la presentacion"]
+
+[[lesson.steps]]
+say = "Haga clic en la pestaña Presentación con diapositivas."
+click = ["Presentación con diapositivas", "Slide Show"]
+
+[[lesson.steps]]
+say = "Ahora haga clic en Desde el principio. Para salir, pulse Escape."
+click = ["Desde el principio", "From Beginning"]

@@ -27,36 +27,59 @@ pub struct Step {
     pub place: Place,
 }
 
-const BUILT_IN: &[&str] = &[include_str!("../../../lessons/es/save-document.toml")];
+const BUILT_IN: &[&str] = &[
+    include_str!("../../../lessons/es/notepad.toml"),
+    include_str!("../../../lessons/es/word.toml"),
+    include_str!("../../../lessons/es/excel.toml"),
+    include_str!("../../../lessons/es/powerpoint.toml"),
+];
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LessonFile {
+    lesson: Vec<Lesson>,
+}
 
 /// Lessons shipped inside the program. A test guarantees they are all valid.
 pub fn built_in() -> Vec<Lesson> {
     BUILT_IN
         .iter()
         .filter_map(|source| parse(source).ok())
+        .flatten()
         .collect()
 }
 
-pub fn parse(source: &str) -> Result<Lesson, String> {
-    let lesson: Lesson = toml::from_str(source).map_err(|e| e.to_string())?;
-    if lesson.steps.is_empty() {
-        return Err("a lesson needs at least one step".into());
+pub fn parse(source: &str) -> Result<Vec<Lesson>, String> {
+    let file: LessonFile = toml::from_str(source).map_err(|e| e.to_string())?;
+    for lesson in &file.lesson {
+        if lesson.steps.is_empty() {
+            return Err("a lesson needs at least one step".into());
+        }
+        let unknown = lesson
+            .steps
+            .iter()
+            .filter_map(|s| s.open.as_deref())
+            .find(|id| catalog::by_id(id).is_none());
+        if let Some(id) = unknown {
+            return Err(format!("unknown app: {id}"));
+        }
     }
-    if let Some(id) = lesson
-        .steps
-        .iter()
-        .filter_map(|s| s.open.as_deref())
-        .find(|id| catalog::by_id(id).is_none())
-    {
-        return Err(format!("unknown app: {id}"));
-    }
-    Ok(lesson)
+    Ok(file.lesson)
+}
+
+/// Normalized text without articles, so "poner la negrita" equals "poner negrita".
+fn essence(phrase: &str) -> String {
+    normalize(phrase)
+        .split_whitespace()
+        .filter(|word| !matches!(*word, "el" | "la" | "los" | "las" | "un" | "una"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 impl Lesson {
     pub fn matches(&self, phrase: &str) -> bool {
-        let phrase = normalize(phrase);
-        self.phrases.iter().any(|p| normalize(p) == phrase)
+        let phrase = essence(phrase);
+        self.phrases.iter().any(|p| essence(p) == phrase)
     }
 
     /// Lesson that teaches how to open any catalog program from the Start menu.
@@ -101,7 +124,19 @@ mod tests {
 
     #[test]
     fn unknown_apps_and_fields_are_rejected() {
-        assert!(parse("phrases=[\"x\"]\n[[steps]]\nsay=\"a\"\nopen=\"cmd\"").is_err());
-        assert!(parse("phrases=[\"x\"]\n[[steps]]\nsay=\"a\"\nrun=\"cmd\"").is_err());
+        let start = "[[lesson]]\nphrases=[\"x\"]\n[[lesson.steps]]\nsay=\"a\"\n";
+        assert!(parse(&format!("{start}open=\"cmd\"")).is_err());
+        assert!(parse(&format!("{start}run=\"cmd\"")).is_err());
+    }
+
+    #[test]
+    fn no_two_lessons_share_a_phrase() {
+        let lessons = built_in();
+        for (index, lesson) in lessons.iter().enumerate() {
+            for phrase in &lesson.phrases {
+                let first = lessons.iter().position(|l| l.matches(phrase));
+                assert_eq!(first, Some(index), "{phrase}");
+            }
+        }
     }
 }

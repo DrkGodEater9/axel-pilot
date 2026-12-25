@@ -3,6 +3,8 @@
 pub const GREETING: &str = "Hola, soy Axel. Diga qué necesita, o escriba ayuda.";
 pub const HELP: &str = "Puede decir: abre Word, quiero abrir Word, busca recetas, señala Archivo, enséñame a guardar un documento, repite, o salir.";
 pub const UNKNOWN: &str = "Todavía no sé hacer eso. Escriba ayuda para ver ejemplos.";
+pub const NEEDS_AI: &str =
+    "Para eso necesito la inteligencia artificial, que todavía no está conectada.";
 pub const GOODBYE: &str = "Hasta luego.";
 pub const NOTHING_TO_REPEAT: &str = "Todavía no he dicho nada.";
 pub const WELL_DONE: &str = "Muy bien.";

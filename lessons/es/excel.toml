@@ -1,0 +1,23 @@
+# Excel lessons.
+# https://support.microsoft.com/es-es/excel/basic-tasks-in-excel
+
+[[lesson]]
+phrases = ["sumar", "sumar en excel", "sumar una columna", "sumar numeros"]
+
+[[lesson.steps]]
+say = "En Excel, seleccione la celda debajo de los números. Después haga clic en Autosuma. Al final pulse Enter."
+click = ["Autosuma", "AutoSum"]
+
+[[lesson]]
+phrases = ["ordenar en excel", "ordenar los datos", "ordenar una lista"]
+
+[[lesson.steps]]
+say = "Seleccione una celda de la lista y haga clic en Ordenar y filtrar."
+click = ["Ordenar y filtrar", "Sort & Filter"]
+
+[[lesson]]
+phrases = ["poner bordes en excel", "poner bordes"]
+
+[[lesson.steps]]
+say = "Seleccione las celdas y haga clic en Bordes."
+click = ["Bordes", "Borde inferior", "Borders"]

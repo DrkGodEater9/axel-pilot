@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::thread;
 
 use axel_core::assistant::{Assistant, Flow};
-use axel_core::command::{self, Command};
+use axel_core::command;
 
 use crate::finder::WinGuide;
 use crate::launcher::WinDesktop;
@@ -72,7 +72,7 @@ fn assist(inputs: Receiver<Input>, ui: Arc<Ui>, signals: Arc<Signals>) {
     assistant.greet();
 
     while let Ok(input) = inputs.recv() {
-        let understood = command::parse(&input.text) != Command::Unknown;
+        let understood = assistant.understands(&input.text);
         // Background talk and the television must not make Axel answer.
         if input.spoken && !understood {
             continue;
