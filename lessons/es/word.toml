@@ -2,28 +2,28 @@
 # https://support.microsoft.com/es-es/word
 
 [[lesson]]
-phrases = ["poner en negrita", "poner negrita", "letra en negrita en word"]
+phrases = ["poner en negrita", "poner negrita", "letra en negrita en word", "negrita", "poner letra gruesa", "poner letra en negrita"]
 
 [[lesson.steps]]
 say = "Primero seleccione las palabras. Después haga clic en Negrita."
 click = ["Negrita", "Bold"]
 
 [[lesson]]
-phrases = ["centrar el texto", "centrar texto", "centrar"]
+phrases = ["centrar el texto", "centrar texto", "centrar", "poner texto en medio", "poner en medio"]
 
 [[lesson.steps]]
 say = "Haga clic en Centrar."
 click = ["Centrar", "Center"]
 
 [[lesson]]
-phrases = ["agrandar la letra", "hacer la letra mas grande", "letra mas grande"]
+phrases = ["agrandar la letra", "hacer la letra mas grande", "letra mas grande", "no veo la letra", "no veo bien la letra", "letra grande", "poner letra grande", "agrandar texto"]
 
 [[lesson.steps]]
 say = "Seleccione las palabras y haga clic en Aumentar tamaño de fuente."
 click = ["Aumentar tamaño de fuente", "Agrandar fuente", "Increase Font Size"]
 
 [[lesson]]
-phrases = ["insertar una imagen", "insertar una foto", "poner una foto en word"]
+phrases = ["insertar una imagen", "insertar una foto", "poner una foto en word", "poner imagen desde computador"]
 
 [[lesson.steps]]
 say = "Con su documento de Word abierto, haga clic en la pestaña Insertar."
@@ -45,7 +45,7 @@ say = "Ahora haga clic en Tabla."
 click = ["Tabla", "Table"]
 
 [[lesson]]
-phrases = ["imprimir", "imprimir un documento"]
+phrases = ["imprimir", "imprimir un documento", "imprimir esto", "sacar en papel"]
 
 [[lesson.steps]]
 say = "Haga clic en Archivo."

@@ -61,17 +61,17 @@ pub const APPS: &[App] = &[
         id: "edge",
         name: "Edge",
         target: "msedge",
-        aliases: &["edge", "internet", "el internet"],
+        aliases: &["edge", "internet", "el internet", "navegador"],
     },
 ];
 
 /// Finds a program by what the person called it, ignoring a leading article.
 pub fn find(spoken: &str) -> Option<&'static App> {
     let spoken = normalize(spoken);
-    let name = ["el ", "la "]
-        .iter()
-        .find_map(|article| spoken.strip_prefix(article))
-        .unwrap_or(&spoken);
+    let mut name = spoken.as_str();
+    for filler in ["el ", "la ", "programa ", "aplicacion "] {
+        name = name.strip_prefix(filler).unwrap_or(name);
+    }
     APPS.iter()
         .find(|app| app.aliases.iter().any(|&a| a == name || a == spoken))
 }

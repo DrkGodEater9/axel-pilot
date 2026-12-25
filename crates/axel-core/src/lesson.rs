@@ -1,5 +1,6 @@
 //! Step-by-step lessons. Written ones live in `lessons/` as TOML files.
 
+use crate::command::direct;
 use serde::Deserialize;
 
 use crate::catalog::{self, App};
@@ -67,11 +68,25 @@ pub fn parse(source: &str) -> Result<Vec<Lesson>, String> {
     Ok(file.lesson)
 }
 
-/// Normalized text without articles, so "poner la negrita" equals "poner negrita".
+/// The bare idea of a phrase: no courtesies or articles, and one word for each
+/// meaning, so "me pone una foto" equals "insertar una imagen".
 fn essence(phrase: &str) -> String {
-    normalize(phrase)
+    normalize(&direct(phrase))
         .split_whitespace()
-        .filter(|word| !matches!(*word, "el" | "la" | "los" | "las" | "un" | "una"))
+        .filter_map(|word| match word {
+            "el" | "la" | "los" | "las" | "un" | "una" | "mi" | "me" => None,
+            "pongo" | "pon" | "ponga" | "pone" | "insertar" | "inserto" | "meter" | "meto"
+            | "añadir" | "añado" | "agregar" | "agrego" => Some("poner"),
+            "foto" | "fotografia" => Some("imagen"),
+            "letras" => Some("letra"),
+            "sumo" | "sume" => Some("sumar"),
+            "ordeno" | "ordene" => Some("ordenar"),
+            "imprimo" | "imprima" | "imprime" => Some("imprimir"),
+            "guardo" | "guarde" => Some("guardar"),
+            "centro" | "centre" => Some("centrar"),
+            "agrando" | "agrande" | "aumentar" | "aumento" => Some("agrandar"),
+            other => Some(other),
+        })
         .collect::<Vec<_>>()
         .join(" ")
 }

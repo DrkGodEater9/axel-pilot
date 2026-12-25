@@ -1,5 +1,5 @@
 [[lesson]]
-phrases = ["guardar un documento", "guardar", "guardar mi escrito"]
+phrases = ["guardar un documento", "guardar", "guardar mi escrito", "guardar esto", "guardar mi trabajo", "que no se borre"]
 
 [[lesson.steps]]
 say = "Vamos a guardar un documento. Primero abro el Bloc de notas."

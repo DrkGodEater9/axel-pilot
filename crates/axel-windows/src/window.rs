@@ -6,7 +6,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use axel_core::command;
-use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
@@ -54,6 +54,7 @@ pub struct Ui {
     view: Mutex<View>,
     compact: AtomicBool,
     bubble: AtomicBool,
+    listening: AtomicBool,
     signals: Arc<Signals>,
 }
 
@@ -76,6 +77,12 @@ impl Ui {
 
     pub fn show_heard(&self, text: &str) {
         self.update(|v| v.heard = format!("Escuché: {text}"));
+    }
+
+    /// The microphone is open; the ball says so.
+    pub fn set_listening(&self) {
+        self.listening.store(true, Ordering::Relaxed);
+        self.post(REFRESH);
     }
 
     pub fn show_status(&self, text: &str) {
@@ -170,6 +177,7 @@ impl Window {
                 view: Mutex::new(View::default()),
                 compact: AtomicBool::new(false),
                 bubble: AtomicBool::new(false),
+                listening: AtomicBool::new(false),
                 signals,
             });
             UI.set(ui.clone()).map_err(|_| "la ventana ya existe")?;
@@ -278,10 +286,27 @@ unsafe fn show_ball(window: HWND, bubble: bool) {
     shape(window, bubble);
 }
 
-/// Only the ball and the bubble exist on screen; clicks elsewhere pass by.
+/// The "listening" label and the close button, under the ball.
+fn labels() -> [RECT; 2] {
+    let (right, ball) = (scale(FLOAT_WIDTH), scale(BALL));
+    let pill = |top: i32| RECT {
+        left: right - ball,
+        top,
+        right,
+        bottom: top + scale(30),
+    };
+    [pill(ball + scale(4)), pill(ball + scale(38))]
+}
+
+/// Only the ball, its labels and the bubble exist on screen; clicks elsewhere pass by.
 unsafe fn shape(window: HWND, bubble: bool) {
     let (width, ball) = (scale(FLOAT_WIDTH), scale(BALL));
     let region = CreateEllipticRgn(width - ball, 0, width + 1, ball + 1);
+    for pill in labels() {
+        let label = CreateRectRgn(pill.left, pill.top, pill.right, pill.bottom);
+        CombineRgn(region, region, label, RGN_OR);
+        DeleteObject(label);
+    }
     if bubble {
         let balloon = CreateRoundRectRgn(
             0,
@@ -401,6 +426,18 @@ unsafe fn paint(window: HWND, ui: &Ui) {
 unsafe fn paint_ball(dc: HDC, ui: &Ui) {
     let (width, ball) = (scale(FLOAT_WIDTH), scale(BALL));
     microphone(dc, width - ball / 2, ball / 2, ball / 2 - scale(4));
+    let listening = ui.listening.load(Ordering::Relaxed);
+    let [status, close] = labels();
+    let (word, colour) = if listening {
+        ("\u{25cf} Escucho", NEON)
+    } else {
+        ("Sin voz", MUTED)
+    };
+    text(dc, word, status, 16, colour);
+    let border = CreateSolidBrush(TEXT);
+    FrameRect(dc, &close, border);
+    DeleteObject(border);
+    text(dc, "\u{2715} Cerrar", close, 17, TEXT);
     if !ui.bubble.load(Ordering::Relaxed) {
         return;
     }
@@ -481,9 +518,15 @@ unsafe extern "system" fn window_proc(
                 shape(window, false);
             }
         }
-        // Clicking the ball or the bubble brings the card back.
+        // "Cerrar" ends the program; anywhere else brings the card back.
         (WM_LBUTTONUP, Some(ui)) => {
-            if ui.compact.swap(false, Ordering::Relaxed) {
+            let point = POINT {
+                x: i32::from(lparam as u16 as i16),
+                y: i32::from((lparam >> 16) as u16 as i16),
+            };
+            if ui.compact.load(Ordering::Relaxed) && PtInRect(&labels()[1], point) != 0 {
+                DestroyWindow(window);
+            } else if ui.compact.swap(false, Ordering::Relaxed) {
                 show_card(window);
                 InvalidateRect(window, std::ptr::null(), 0);
             }

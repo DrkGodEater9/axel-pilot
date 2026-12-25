@@ -65,6 +65,7 @@ fn listen(sender: Sender<Input>, ui: Arc<Ui>, signals: Arc<Signals>) {
     match listener {
         Ok(_listener) => {
             ui.show_status("Le escucho");
+            ui.set_listening();
             // The microphone stays open while this thread lives.
             loop {
                 thread::park();
