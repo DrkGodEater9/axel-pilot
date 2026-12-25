@@ -39,3 +39,26 @@ jobs:
         with:
           name: axel-pilot-windows
           path: dist
+      - name: Package size
+        shell: pwsh
+        run: Get-ChildItem dist -Recurse -File | Sort-Object Length -Descending | Select-Object -First 8 Name, @{n="MB";e={[math]::Round($_.Length/1MB,1)}}; "total MB: $([math]::Round((Get-ChildItem dist -Recurse -File | Measure-Object Length -Sum).Sum/1MB,1))"
+      - name: Speech cost
+        shell: powershell
+        continue-on-error: true
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)
+          $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $voice.SetOutputToWaveFile("$PWD/speech.wav", $format)
+          $voice.Speak("open the word document and write a letter to the family. " * 5)
+          $voice.Dispose()
+          cargo run --release --locked -q -p axel-windows --example bench -- vendor/model speech.wav
+      - name: Smoke test
+        shell: pwsh
+        continue-on-error: true
+        run: ./scripts/smoke.ps1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screens
+          path: screens

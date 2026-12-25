@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::thread;
 
@@ -36,7 +36,18 @@ pub fn run() -> Result<(), String> {
         thread::spawn(move || assist(receiver, ui, signals));
     }
 
-    // Listening starts on its own; if it fails, typing still works.
+    // Loading the speech model takes seconds on a slow disk, so it happens
+    // apart and the window shows up at once.
+    ui.show_status("Preparando la voz...");
+    let voice_ui = ui.clone();
+    thread::spawn(move || listen(sender, voice_ui, signals));
+
+    window.run();
+    Ok(())
+}
+
+/// Listening starts on its own; if it fails, typing still works.
+fn listen(sender: Sender<Input>, ui: Arc<Ui>, signals: Arc<Signals>) {
     let heard = ui.clone();
     let listener = Listener::start(&model_dir(), move |text| {
         if command::is_stop(&text) {
@@ -47,14 +58,16 @@ pub fn run() -> Result<(), String> {
             let _ = sender.send(Input { text, spoken: true });
         }
     });
-    match &listener {
-        Ok(_) => ui.show_status("Le escucho"),
+    match listener {
+        Ok(_listener) => {
+            ui.show_status("Le escucho");
+            // The microphone stays open while this thread lives.
+            loop {
+                thread::park();
+            }
+        }
         Err(error) => ui.show_status(&format!("Sin voz ({error}). Escriba abajo.")),
     }
-
-    window.run();
-    drop(listener);
-    Ok(())
 }
 
 /// The assistant has its own thread so the window never freezes.
