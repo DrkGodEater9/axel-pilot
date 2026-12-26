@@ -1,5 +1,7 @@
 /target/
 /vendor/
+/dist/
+/out/
 *.pdb
 
 # Local secrets and settings
