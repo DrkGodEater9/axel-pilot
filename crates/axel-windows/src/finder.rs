@@ -158,8 +158,13 @@ impl WinGuide {
             let Ok(name) = element.get_cached_name() else {
                 continue;
             };
+            let kind = element.get_cached_control_type();
+            // Text boxes and documents contain whatever the person wrote.
+            if matches!(kind, Ok(ControlType::Edit | ControlType::Document)) {
+                continue;
+            }
             let clickable = matches!(
-                element.get_cached_control_type(),
+                kind,
                 Ok(ControlType::Button
                     | ControlType::MenuItem
                     | ControlType::TabItem

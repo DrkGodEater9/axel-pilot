@@ -25,8 +25,9 @@ pub trait Desktop {
     /// Opens a catalog program or a web address. Returns `false` if Windows could not.
     fn open(&mut self, target: &str) -> bool;
 
-    /// Whether the program has a window on screen, waiting up to `patience` for it.
-    fn wait_open(&mut self, app: &App, patience: Duration) -> bool;
+    /// Waits up to `patience` for the program to show a window. `Clicked` means
+    /// it is on screen, however the person opened it.
+    fn wait_open(&mut self, app: &App, patience: Duration) -> GuideOutcome;
 }
 
 pub trait Guide {

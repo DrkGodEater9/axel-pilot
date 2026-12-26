@@ -86,7 +86,13 @@ fn assist(inputs: Receiver<Input>, ui: Arc<Ui>, signals: Arc<Signals>) {
     };
     guide.set_own_window(ui.window());
     let speaker = WinSpeaker::new(ui.clone(), signals.clone());
-    let mut assistant = Assistant::new(WinDesktop, guide, speaker);
+    let mut assistant = Assistant::new(
+        WinDesktop {
+            signals: signals.clone(),
+        },
+        guide,
+        speaker,
+    );
     assistant.greet();
 
     while let Ok(input) = inputs.recv() {
