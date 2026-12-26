@@ -10,7 +10,7 @@ use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 use crate::signals::Signals;
-use crate::{overlay, running, wide};
+use crate::{apps, overlay, running, wide};
 
 pub struct WinDesktop {
     pub(crate) signals: Arc<Signals>,
@@ -35,10 +35,14 @@ impl Desktop for WinDesktop {
         code as usize > 32
     }
 
+    fn installed(&mut self) -> Vec<(String, String)> {
+        apps::installed()
+    }
+
     fn wait_open(&mut self, app: &App, patience: Duration) -> GuideOutcome {
         let started = Instant::now();
         loop {
-            if running::is_on_screen(app.target, app.name) {
+            if running::is_on_screen(&app.target, &app.name) {
                 return GuideOutcome::Clicked;
             }
             if self.signals.cancelled() || overlay::key_down(VK_ESCAPE) {

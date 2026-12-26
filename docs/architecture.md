@@ -12,11 +12,9 @@ AxelPilot targets older and less tech-savvy people on slow Windows PCs.
 
 ## Flow
 
-Step 3 (the model) is not built yet.
-
 1. Speech to text on the PC.
 2. Known command or lesson: run it locally.
-3. Otherwise: ask a model through our own server, which holds the API key.
+3. Otherwise: ask the service the person configured, with their own key. The model picks one action from a closed list.
 4. Act, or highlight the control with a neon frame and wait for the click.
 5. Answer on a side panel and out loud.
 
@@ -25,5 +23,7 @@ Step 3 (the model) is not built yet.
 | Crate | Contents |
 | --- | --- |
 | `axel-core` | Platform-independent logic, testable anywhere |
+| `axel-ai` | HTTP connection to the AI service |
+| `axel-ui` | Screens and how they react, drawn without platform code |
 | `axel-windows` | Window, microphone, voice, UI Automation and neon overlay |
 | `axel-app` | Entry point |

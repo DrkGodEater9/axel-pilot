@@ -2,15 +2,22 @@
 
 use std::time::Duration;
 
-use crate::catalog::App;
+use crate::brain::{self, Action, Turn};
+use crate::catalog::{App, Catalog};
 use crate::command::{self, Command};
+use crate::history::History;
 use crate::lesson::{self, Lesson};
 use crate::messages as msg;
-use crate::ports::{Desktop, Guide, GuideOutcome, Place, Speaker};
+use crate::ports::{Desktop, Guide, GuideOutcome, Model, Place, Screen, Speaker};
+use crate::text::normalize;
 
 const SEARCH: Duration = Duration::from_secs(10);
 /// Finding the program in the Start menu takes a slow reader a while.
 const OPENING: Duration = Duration::from_secs(60);
+/// A task longer than this is going wrong.
+const MOST_STEPS: usize = 8;
+/// Earlier sentences the model gets to understand "and now?".
+const REMEMBERED: usize = 6;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Flow {
@@ -18,32 +25,68 @@ pub enum Flow {
     Quit,
 }
 
-pub struct Assistant<D, G, S> {
+pub struct Assistant<D, G, S, M> {
     desktop: D,
     guide: G,
     speaker: S,
+    model: M,
+    catalog: Catalog,
+    history: History,
+    turns: Vec<Turn>,
     lessons: Vec<Lesson>,
     last_said: Option<String>,
 }
 
-impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
-    pub fn new(desktop: D, guide: G, speaker: S) -> Self {
+impl<D: Desktop, G: Guide + Screen, S: Speaker, M: Model> Assistant<D, G, S, M> {
+    pub fn new(mut desktop: D, guide: G, speaker: S, model: M) -> Self {
+        let mut catalog = Catalog::default();
+        catalog.set_installed(desktop.installed());
         Self {
             desktop,
             guide,
             speaker,
+            model,
+            catalog,
+            history: History::default(),
+            turns: Vec::new(),
             lessons: lesson::built_in(),
             last_said: None,
         }
     }
 
-    /// Whether a sentence is meant for Axel. Used to ignore background talk.
+    /// Where to write what is said.
+    pub fn keep(&mut self, history: History) {
+        self.history = history;
+    }
+
+    /// Called when the person changes the settings.
+    pub fn configure(&mut self, model: M, history: History) {
+        self.model = model;
+        self.history = history;
+    }
+
+    /// Whether a sentence is meant for Axel. Used to ignore background talk:
+    /// a television must not make Axel act or spend the person's AI credit.
     pub fn understands(&self, input: &str) -> bool {
-        match command::parse(input) {
-            Command::Unknown => self.find_lesson(input).is_some() || needs_ai(input),
-            Command::Lesson(phrase) => self.find_lesson(&phrase).is_some() || needs_ai(input),
+        match command::parse(input, &self.catalog) {
+            Command::Unknown => self.find_lesson(input).is_some() || self.asks_axel(input),
+            Command::Lesson(phrase) => self.find_lesson(&phrase).is_some() || self.asks_axel(input),
+            Command::Missing(name) => name.split_whitespace().count() <= 3 || self.asks_axel(input),
             _ => true,
         }
+    }
+
+    /// Free questions count only when clearly addressed to Axel.
+    fn asks_axel(&self, input: &str) -> bool {
+        let said = normalize(input);
+        needs_ai(input)
+            || (self.model.ready()
+                && (said
+                    .split(|c: char| !c.is_alphanumeric())
+                    .any(|w| matches!(w, "axel" | "aksel" | "acsel" | "axl"))
+                    || ["como hago", "enseñame", "ayudame a"]
+                        .iter()
+                        .any(|start| said.starts_with(start))))
     }
 
     fn find_lesson(&self, phrase: &str) -> Option<usize> {
@@ -55,20 +98,18 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
     }
 
     pub fn handle(&mut self, input: &str) -> Flow {
-        match command::parse(input) {
-            Command::Open(app) => self.open(app),
-            Command::Teach(app) => self.teach(app),
-            Command::Search(query) => {
-                self.say(&msg::searching(&query));
-                if !self.desktop.open(&command::search_url(&query)) {
-                    self.say(&msg::could_not_open("el navegador"));
-                }
-            }
+        self.history.add(false, input);
+        self.turns.push(Turn::person(input));
+        match command::parse(input, &self.catalog) {
+            Command::Open(app) => self.open(&app),
+            Command::Teach(app) => self.teach(&app),
+            Command::Missing(name) => self.missing(input, &name),
+            Command::Search(query) => self.search(&query),
             Command::Show(name) => {
                 self.say(&msg::point_at(&name));
                 self.click(&[name], Place::Window);
             }
-            Command::Lesson(phrase) => self.lesson(&phrase),
+            Command::Lesson(phrase) => self.lesson(&phrase, input),
             Command::Repeat => {
                 let text = self
                     .last_said
@@ -81,28 +122,45 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
                 self.say(msg::GOODBYE);
                 return Flow::Quit;
             }
-            Command::Unknown => self.lesson(input),
+            Command::Unknown => self.lesson(input, input),
         }
         Flow::Continue
     }
 
     fn say(&mut self, text: &str) {
         self.last_said = Some(text.to_owned());
+        self.history.add(true, text);
+        self.turns.push(Turn::axel(text));
+        if self.turns.len() > REMEMBERED * 2 {
+            self.turns.drain(..REMEMBERED);
+        }
         self.speaker.say(text);
     }
 
+    /// It may have been installed since Axel started.
+    fn missing(&mut self, input: &str, name: &str) {
+        self.catalog.set_installed(self.desktop.installed());
+        if let Some(app) = self.catalog.find(name).cloned() {
+            self.open(&app);
+        } else if self.find_lesson(input).is_some() || self.model.ready() {
+            self.lesson(input, input);
+        } else {
+            self.say(&msg::not_installed(name));
+        }
+    }
+
     fn open(&mut self, app: &App) {
-        self.say(&msg::opening(app.name));
-        if !self.desktop.open(app.target) {
-            self.say(&msg::could_not_open(app.name));
+        self.say(&msg::opening(&app.name));
+        if !self.desktop.open(&app.target) {
+            self.say(&msg::could_not_open(&app.name));
         }
     }
 
     /// Teaches to open a program, checking on screen how each step went.
     fn teach(&mut self, app: &App) {
-        let name = [app.name.to_owned()];
+        let name = [app.name.clone()];
         if self.desktop.wait_open(app, Duration::ZERO) == GuideOutcome::Clicked {
-            self.say(&msg::already_open(app.name));
+            self.say(&msg::already_open(&app.name));
             self.click(&name, Place::Taskbar);
             return;
         }
@@ -114,13 +172,13 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
         }
 
         // Nothing can be drawn over the Start menu, so say it and watch.
-        self.say(&msg::open_from_start(app.name));
+        self.say(&msg::open_from_start(&app.name));
         match self.desktop.wait_open(app, OPENING) {
             GuideOutcome::Clicked => {}
             GuideOutcome::Cancelled => return self.say(msg::CANCELLED),
-            _ => return self.say(&msg::did_not_open(app.name)),
+            _ => return self.say(&msg::did_not_open(&app.name)),
         }
-        self.say(&msg::is_open(app.name));
+        self.say(&msg::is_open(&app.name));
         if let Some(blank) = blank_document(app.id) {
             self.offer(blank);
         }
@@ -135,7 +193,7 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
         }
     }
 
-    fn lesson(&mut self, phrase: &str) {
+    fn lesson(&mut self, phrase: &str, input: &str) {
         match self.find_lesson(phrase) {
             Some(index) => {
                 // Borrow the lesson list apart from `self` while running it.
@@ -145,8 +203,63 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
                 }
                 self.lessons = lessons;
             }
-            None if needs_ai(phrase) => self.say(msg::NEEDS_AI),
+            None if self.model.ready() => self.think(input),
+            None if needs_ai(input) => self.say(msg::NEEDS_AI),
             None => self.say(msg::UNKNOWN),
+        }
+    }
+
+    /// Asks the model and does what it says, one step at a time.
+    fn think(&mut self, goal: &str) {
+        let mut turns = self.turns.clone();
+        self.say(msg::THINKING);
+        for _ in 0..MOST_STEPS {
+            let buttons = self.guide.visible_buttons();
+            let system = brain::instructions(self.catalog.names(), &buttons);
+            let reply = match self.model.complete(&system, &turns) {
+                Ok(reply) => reply,
+                Err(_) => return self.say(msg::AI_FAILED),
+            };
+            match brain::read(&reply) {
+                Action::Open { app } | Action::Teach { app }
+                    if self.catalog.find(&app).is_none() =>
+                {
+                    return self.say(&msg::not_installed(&app));
+                }
+                Action::Open { app } => {
+                    if let Some(app) = self.catalog.find(&app).cloned() {
+                        self.open(&app);
+                    }
+                    return;
+                }
+                Action::Teach { app } => {
+                    if let Some(app) = self.catalog.find(&app).cloned() {
+                        self.teach(&app);
+                    }
+                    return;
+                }
+                Action::Search { query } => return self.search(&query),
+                Action::Answer { text } => return self.say(&text),
+                Action::Done { say } => return self.say(&say),
+                Action::Click { say, button } => {
+                    self.say(&say);
+                    if !self.click(std::slice::from_ref(&button), Place::Window) {
+                        return;
+                    }
+                    turns.push(Turn::axel(reply));
+                    turns.push(Turn::person(format!(
+                        "Ya hice clic en \"{button}\". ¿Qué sigue para: {goal}?"
+                    )));
+                }
+            }
+        }
+        self.say(msg::AI_GAVE_UP);
+    }
+
+    fn search(&mut self, query: &str) {
+        self.say(&msg::searching(query));
+        if !self.desktop.open(&command::search_url(query)) {
+            self.say(&msg::could_not_open("el navegador"));
         }
     }
 
@@ -154,9 +267,10 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
     fn run(&mut self, lesson: &Lesson) {
         for step in &lesson.steps {
             self.say(&step.say);
-            if let Some(app) = step.open.as_deref().and_then(crate::catalog::by_id) {
-                if !self.desktop.open(app.target) {
-                    self.say(&msg::could_not_open(app.name));
+            let open = step.open.as_deref().and_then(|id| self.catalog.by_id(id));
+            if let Some(app) = open.cloned() {
+                if !self.desktop.open(&app.target) {
+                    self.say(&msg::could_not_open(&app.name));
                     return;
                 }
             }
@@ -201,6 +315,7 @@ mod tests {
     #[derive(Default)]
     struct FakeDesktop {
         opened: Vec<String>,
+        installed: Vec<(String, String)>,
         /// Answers of `wait_open`, in order; `true` once they run out.
         on_screen: Vec<bool>,
     }
@@ -208,6 +323,9 @@ mod tests {
         fn open(&mut self, target: &str) -> bool {
             self.opened.push(target.to_owned());
             true
+        }
+        fn installed(&mut self) -> Vec<(String, String)> {
+            self.installed.clone()
         }
         fn wait_open(&mut self, _: &App, _: Duration) -> GuideOutcome {
             if self.on_screen.is_empty() || self.on_screen.remove(0) {
@@ -234,6 +352,32 @@ mod tests {
         }
     }
 
+    impl Screen for FakeGuide {
+        fn visible_buttons(&mut self) -> Vec<String> {
+            vec!["Insertar".into()]
+        }
+    }
+
+    /// Answers with the given replies in order; not set up when empty.
+    #[derive(Default)]
+    struct FakeModel {
+        replies: Vec<&'static str>,
+        asked: Vec<String>,
+    }
+    impl Model for FakeModel {
+        fn ready(&self) -> bool {
+            !self.replies.is_empty() || !self.asked.is_empty()
+        }
+        fn complete(&mut self, system: &str, turns: &[Turn]) -> Result<String, String> {
+            self.asked
+                .push(format!("{system}|{}", turns.last().map_or("", |t| &t.text)));
+            if self.replies.is_empty() {
+                return Err("sin red".into());
+            }
+            Ok(self.replies.remove(0).to_owned())
+        }
+    }
+
     #[derive(Default)]
     struct FakeSpeaker(Vec<String>);
     impl Speaker for FakeSpeaker {
@@ -242,12 +386,19 @@ mod tests {
         }
     }
 
-    fn assistant(outcome: GuideOutcome) -> Assistant<FakeDesktop, FakeGuide, FakeSpeaker> {
+    type Fake = Assistant<FakeDesktop, FakeGuide, FakeSpeaker, FakeModel>;
+
+    fn assistant(outcome: GuideOutcome) -> Fake {
         let guide = FakeGuide {
             outcomes: vec![outcome],
             asked: Vec::new(),
         };
-        Assistant::new(FakeDesktop::default(), guide, FakeSpeaker::default())
+        Assistant::new(
+            FakeDesktop::default(),
+            guide,
+            FakeSpeaker::default(),
+            FakeModel::default(),
+        )
     }
 
     #[test]
@@ -333,5 +484,61 @@ mod tests {
         a.handle("ayuda");
         a.handle("repite");
         assert_eq!(a.speaker.0, [msg::HELP, msg::HELP]);
+    }
+
+    fn with_model(replies: &[&'static str]) -> Fake {
+        let mut a = assistant(GuideOutcome::Clicked);
+        a.model.replies = replies.to_vec();
+        a
+    }
+
+    #[test]
+    fn any_installed_program_can_be_opened() {
+        let mut a = assistant(GuideOutcome::Clicked);
+        a.desktop.installed = vec![("Spotify".into(), "shell:AppsFolder\\spotify".into())];
+        a.handle("abre spotify");
+        assert_eq!(a.desktop.opened, ["shell:AppsFolder\\spotify"]);
+        a.handle("abre zoom");
+        assert_eq!(a.speaker.0.last(), Some(&msg::not_installed("zoom")));
+    }
+
+    #[test]
+    fn the_model_guides_a_task_step_by_step() {
+        let mut a = with_model(&[
+            r#"{"action":"click","say":"Haga clic en Insertar.","button":"Insertar"}"#,
+            r#"{"action":"done","say":"Listo."}"#,
+        ]);
+        a.handle("hazme un recibo");
+        assert_eq!(
+            a.speaker.0,
+            [msg::THINKING, "Haga clic en Insertar.", "Listo."]
+        );
+        assert!(a.model.asked[0].contains("Insertar"));
+        assert!(a.model.asked[1].ends_with("hazme un recibo?"));
+    }
+
+    #[test]
+    fn the_model_cannot_open_what_is_not_installed() {
+        let mut a = with_model(&[r#"{"action":"open","app":"cmd /c borrar"}"#]);
+        a.handle("haz algo raro");
+        assert!(a.desktop.opened.is_empty());
+    }
+
+    #[test]
+    fn a_broken_connection_is_admitted() {
+        let mut a = with_model(&["x"]);
+        a.model.replies.clear();
+        a.model.asked.push(String::new());
+        a.handle("cuál es la capital de Perú");
+        assert_eq!(a.speaker.0.last().map(String::as_str), Some(msg::AI_FAILED));
+    }
+
+    #[test]
+    fn talk_not_meant_for_axel_never_reaches_the_model() {
+        let a = with_model(&["x"]);
+        assert!(!a.understands("cómo estás mi amor"));
+        assert!(!a.understands("abre los ojos y mira bien esto"));
+        assert!(a.understands("Axel, cuánto es un dólar"));
+        assert!(a.understands("cómo hago para mandar un correo"));
     }
 }

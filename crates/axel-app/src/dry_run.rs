@@ -2,8 +2,9 @@
 
 use std::time::Duration;
 
+use axel_core::brain::Turn;
 use axel_core::catalog::App;
-use axel_core::ports::{Desktop, Guide, GuideOutcome, Place, Speaker};
+use axel_core::ports::{Desktop, Guide, GuideOutcome, Model, Place, Screen, Speaker};
 
 pub struct DryRun;
 
@@ -11,6 +12,10 @@ impl Desktop for DryRun {
     fn open(&mut self, target: &str) -> bool {
         println!("[abriría {target}]");
         true
+    }
+
+    fn installed(&mut self) -> Vec<(String, String)> {
+        Vec::new()
     }
 
     fn wait_open(&mut self, _: &App, _: Duration) -> GuideOutcome {
@@ -28,5 +33,21 @@ impl Guide for DryRun {
 impl Speaker for DryRun {
     fn say(&mut self, text: &str) {
         println!("Axel: {text}");
+    }
+}
+
+impl Screen for DryRun {
+    fn visible_buttons(&mut self) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+impl Model for DryRun {
+    fn ready(&self) -> bool {
+        false
+    }
+
+    fn complete(&mut self, _: &str, _: &[Turn]) -> Result<String, String> {
+        Err("sin inteligencia artificial".into())
     }
 }
