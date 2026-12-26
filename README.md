@@ -21,14 +21,15 @@ Axel speaks Spanish. It recognizes speech on the PC itself and uses no AI model 
 
 ## Try it without programming
 
-You need Windows 10 or 11, a microphone (optional, you can type) and a GitHub account to download the file.
+You need Windows 10 or 11 and a microphone (optional, you can type).
 
-1. Open the latest green run in the repository's [Actions tab](https://github.com/DrkGodEater9/axel-pilot/actions).
-2. Download `axel-pilot-windows` at the bottom of the page.
-3. Extract the whole zip to a folder. The program needs the files next to it.
-4. Double-click `axel-pilot.exe`. For a desktop shortcut: right-click it, **Send to > Desktop**.
+1. Download [AxelPilot-Instalar.exe](https://github.com/DrkGodEater9/axel-pilot/releases/latest/download/AxelPilot-Instalar.exe).
+2. Double-click it and press **Instalar**. No administrator password is needed.
+3. Open AxelPilot from the icon on the desktop.
 
-The program is not signed, so Windows may warn you the first time.
+The installer is not signed, so Windows may show "Windows protegió su PC". Press **Más información**, then **Ejecutar de todas formas**.
+
+To remove it, use **Configuración > Aplicaciones** in Windows.
 
 A window opens in the middle of the screen, says hello and starts listening. After the first command it becomes a ball in the top right corner, with a speech bubble for each answer. Under the ball, a label shows that the microphone is on and a **Cerrar** button closes Axel. Click the ball to get the window back.
 
@@ -110,6 +111,8 @@ Lessons are plain text files in [`lessons/es/`](lessons/es), so adding one needs
 - [Architecture](docs/architecture.md)
 - [Roadmap](docs/roadmap.md)
 - [Contributing](CONTRIBUTING.md)
+
+To publish a new version, set it in `Cargo.toml` and push a tag such as `v0.1.0`. CI builds the installer and creates the release.
 
 ## License
 
