@@ -9,12 +9,8 @@ use crate::messages as msg;
 use crate::ports::{Desktop, Guide, GuideOutcome, Place, Speaker};
 
 const SEARCH: Duration = Duration::from_secs(10);
-/// A first look in the Start menu, before asking the person to type the name.
-const GLANCE: Duration = Duration::from_secs(4);
-/// Enough for a slow typist.
-const TYPING: Duration = Duration::from_secs(40);
-/// Office takes long to start on old disks.
-const STARTING: Duration = Duration::from_secs(30);
+/// Finding the program in the Start menu takes a slow reader a while.
+const OPENING: Duration = Duration::from_secs(60);
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Flow {
@@ -105,9 +101,9 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
     /// Teaches to open a program, checking on screen how each step went.
     fn teach(&mut self, app: &App) {
         let name = [app.name.to_owned()];
-        if self.desktop.wait_open(app, Duration::ZERO) {
+        if self.desktop.wait_open(app, Duration::ZERO) == GuideOutcome::Clicked {
             self.say(&msg::already_open(app.name));
-            self.click_within(&name, Place::Taskbar, SEARCH);
+            self.click(&name, Place::Taskbar);
             return;
         }
 
@@ -117,25 +113,12 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
             return;
         }
 
-        self.say(&msg::now_click(app.name));
-        let mut outcome = self.guide.point_and_wait(&name, Place::Window, GLANCE);
-        if outcome == GuideOutcome::NotFound {
-            self.say(&msg::type_name(app.name));
-            outcome = self.guide.point_and_wait(&name, Place::Window, TYPING);
-        }
-        if outcome == GuideOutcome::Cancelled {
-            self.say(msg::CANCELLED);
-            return;
-        }
-        // What counts is the program on screen, however the person got there.
-        let patience = if outcome == GuideOutcome::Clicked {
-            STARTING
-        } else {
-            Duration::ZERO
-        };
-        if !self.desktop.wait_open(app, patience) {
-            self.say(&msg::did_not_open(app.name));
-            return;
+        // Nothing can be drawn over the Start menu, so say it and watch.
+        self.say(&msg::open_from_start(app.name));
+        match self.desktop.wait_open(app, OPENING) {
+            GuideOutcome::Clicked => {}
+            GuideOutcome::Cancelled => return self.say(msg::CANCELLED),
+            _ => return self.say(&msg::did_not_open(app.name)),
         }
         self.say(&msg::is_open(app.name));
         if let Some(blank) = blank_document(app.id) {
@@ -185,11 +168,7 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
     }
 
     fn click(&mut self, names: &[String], place: Place) -> bool {
-        self.click_within(names, place, SEARCH)
-    }
-
-    fn click_within(&mut self, names: &[String], place: Place, search: Duration) -> bool {
-        let problem = match self.guide.point_and_wait(names, place, search) {
+        let problem = match self.guide.point_and_wait(names, place, SEARCH) {
             GuideOutcome::Clicked => return true,
             GuideOutcome::Cancelled => msg::CANCELLED,
             GuideOutcome::TimedOut => msg::TIMED_OUT,
@@ -230,11 +209,11 @@ mod tests {
             self.opened.push(target.to_owned());
             true
         }
-        fn wait_open(&mut self, _: &App, _: Duration) -> bool {
-            if self.on_screen.is_empty() {
-                true
+        fn wait_open(&mut self, _: &App, _: Duration) -> GuideOutcome {
+            if self.on_screen.is_empty() || self.on_screen.remove(0) {
+                GuideOutcome::Clicked
             } else {
-                self.on_screen.remove(0)
+                GuideOutcome::TimedOut
             }
         }
     }
@@ -285,25 +264,17 @@ mod tests {
         a.desktop.on_screen = vec![false, true];
         a.handle("quiero abrir word");
         assert!(a.desktop.opened.is_empty());
-        // Start, Word, and the blank document.
-        assert_eq!(
-            a.guide.asked,
-            [Place::Taskbar, Place::Window, Place::Window]
-        );
+        // The Start button, then the blank document; nothing inside the menu.
+        assert_eq!(a.guide.asked, [Place::Taskbar, Place::Window]);
         assert!(a.speaker.0.contains(&msg::is_open("Word")));
     }
 
     #[test]
-    fn teaching_asks_to_type_when_the_start_menu_does_not_show_it() {
+    fn teaching_says_how_to_find_the_program_in_the_start_menu() {
         let mut a = assistant(GuideOutcome::Clicked);
         a.desktop.on_screen = vec![false, true];
-        a.guide.outcomes = vec![
-            GuideOutcome::Clicked,
-            GuideOutcome::NotFound,
-            GuideOutcome::Clicked,
-        ];
         a.handle("quiero abrir paint");
-        assert!(a.speaker.0.contains(&msg::type_name("Paint")));
+        assert!(a.speaker.0.contains(&msg::open_from_start("Paint")));
         assert_eq!(a.speaker.0.last(), Some(&msg::is_open("Paint")));
     }
 

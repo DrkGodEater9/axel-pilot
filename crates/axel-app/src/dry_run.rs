@@ -13,8 +13,8 @@ impl Desktop for DryRun {
         true
     }
 
-    fn wait_open(&mut self, _: &App, _: Duration) -> bool {
-        false
+    fn wait_open(&mut self, _: &App, _: Duration) -> GuideOutcome {
+        GuideOutcome::TimedOut
     }
 }
 

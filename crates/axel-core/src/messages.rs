@@ -30,12 +30,8 @@ pub fn point_at(name: &str) -> String {
 
 pub const PRESS_START: &str = "Haga clic en el botón Inicio, el que está brillando.";
 
-pub fn now_click(name: &str) -> String {
-    format!("Muy bien. Ahora busco {name}.")
-}
-
-pub fn type_name(name: &str) -> String {
-    format!("No veo {name} ahí. Escriba {name} con el teclado y yo se lo señalo.")
+pub fn open_from_start(name: &str) -> String {
+    format!("Muy bien. Ahora haga clic en {name}. Si no lo ve, escriba {name} y pulse Enter.")
 }
 
 pub fn is_open(name: &str) -> String {
