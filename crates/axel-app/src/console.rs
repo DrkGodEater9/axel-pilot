@@ -3,9 +3,15 @@
 use std::io::{self, BufRead, Write};
 
 use axel_core::assistant::{Assistant, Flow};
-use axel_core::ports::{Desktop, Guide, Speaker};
+use axel_core::ports::{Desktop, Guide, Model, Screen, Speaker};
 
-pub fn run<D: Desktop, G: Guide, S: Speaker>(assistant: &mut Assistant<D, G, S>) {
+pub fn run<D, G, S, M>(assistant: &mut Assistant<D, G, S, M>)
+where
+    D: Desktop,
+    G: Guide + Screen,
+    S: Speaker,
+    M: Model,
+{
     assistant.greet();
     let mut lines = io::stdin().lock().lines();
     loop {

@@ -3,7 +3,7 @@
 use crate::command::direct;
 use serde::Deserialize;
 
-use crate::catalog;
+use crate::catalog::Catalog;
 use crate::ports::Place;
 use crate::text::normalize;
 
@@ -60,7 +60,7 @@ pub fn parse(source: &str) -> Result<Vec<Lesson>, String> {
             .steps
             .iter()
             .filter_map(|s| s.open.as_deref())
-            .find(|id| catalog::by_id(id).is_none());
+            .find(|id| Catalog::default().by_id(id).is_none());
         if let Some(id) = unknown {
             return Err(format!("unknown app: {id}"));
         }

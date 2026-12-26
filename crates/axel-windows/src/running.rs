@@ -46,8 +46,19 @@ pub(crate) fn start_menu_open() -> bool {
     START_MENU.contains(&program(front).as_str())
 }
 
-/// Whether an ordinary window of `target` (or titled `name`) is visible.
+/// Whether an ordinary window of the program is visible.
 pub(crate) fn is_on_screen(target: &str, name: &str) -> bool {
+    let name = name.to_lowercase();
+    let squashed = name.replace(' ', "");
+    // Installed apps have no executable name to compare, so guess it from the name.
+    let is_program = |program: &str| {
+        program.eq_ignore_ascii_case(target)
+            || program == squashed
+            || name
+                .split(' ')
+                .any(|word| word.len() >= 3 && word == program)
+    };
+    let ending = format!(" - {name}");
     // SAFETY: walking the window list only reads handles owned by Windows.
     unsafe {
         let mut window = GetTopWindow(std::ptr::null_mut());
@@ -60,11 +71,10 @@ pub(crate) fn is_on_screen(target: &str, name: &str) -> bool {
                 4,
             );
             if IsWindowVisible(window) != 0 && cloaked == 0 {
-                let title = title(window);
+                let title = title(window).to_lowercase();
                 // Store apps such as Calculator only reveal themselves by title.
                 if !title.is_empty()
-                    && (program(window).eq_ignore_ascii_case(target)
-                        || title.eq_ignore_ascii_case(name))
+                    && (title == name || title.ends_with(&ending) || is_program(&program(window)))
                 {
                     return true;
                 }

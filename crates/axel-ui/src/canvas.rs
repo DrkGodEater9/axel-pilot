@@ -219,6 +219,15 @@ impl Canvas {
 
     /// Writes `text` centred in `area`, wrapping and dropping what does not fit.
     pub fn text(&mut self, font: &Font, text: &str, area: Area, size: f32, color: Rgb) {
+        self.write(font, text, area, size, color, true);
+    }
+
+    /// Like `text`, but every line starts at the left edge.
+    pub fn text_left(&mut self, font: &Font, text: &str, area: Area, size: f32, color: Rgb) {
+        self.write(font, text, area, size, color, false);
+    }
+
+    fn write(&mut self, font: &Font, text: &str, area: Area, size: f32, color: Rgb, centred: bool) {
         // `size` is the em size, as in design tools.
         let em = font.units_per_em().unwrap_or(1000.0);
         let px = size * self.scale * font.height_unscaled() / em;
@@ -240,11 +249,18 @@ impl Canvas {
         }
         let height = size * self.scale * 1.35;
         lines.truncate(((area.h * self.scale / height) as usize).max(1));
-        let top = area.y * self.scale + (area.h * self.scale - height * lines.len() as f32) / 2.0;
+        // Centred text sits in the middle of its area; left-aligned starts on top.
+        let free = area.h * self.scale - height * lines.len() as f32;
+        let top = area.y * self.scale + if centred { free / 2.0 } else { 0.0 };
         let middle = (height + font.ascent() + font.descent()) / 2.0;
         for (row, line) in lines.iter().enumerate() {
             let baseline = top + height * row as f32 + middle;
-            let mut x = area.x * self.scale + (area.w * self.scale - width(line)) / 2.0;
+            let spare = if centred {
+                (area.w * self.scale - width(line)) / 2.0
+            } else {
+                0.0
+            };
+            let mut x = area.x * self.scale + spare;
             for c in line.chars() {
                 let id = font.glyph_id(c);
                 let glyph = id.with_scale_and_position(px, ab_glyph::point(x, baseline));

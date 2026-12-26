@@ -1,8 +1,11 @@
 //! Writes a PNG with the design, on any system:
 //! `cargo run -p axel-ui --example preview -- font.ttf out.png`
 
+use axel_core::history::Entry;
+use axel_core::settings::Settings;
 use axel_ui::canvas::{load_font, Area, Canvas};
-use axel_ui::screens::{self, CardView};
+use axel_ui::screens::{self, CardView, SettingsView};
+use axel_ui::state::Field;
 use tiny_skia::{PixmapPaint, Transform};
 
 fn main() -> Result<(), String> {
@@ -64,6 +67,59 @@ fn main() -> Result<(), String> {
         screens::ACCENT,
         1.0,
     );
+
+    let mut page2 = Canvas::new(900.0, 560.0, 1.5).ok_or(none)?;
+    page2.fill(Area::new(0.0, 0.0, 900.0, 560.0), 0.0, (182, 196, 220), 255);
+    let mut settings = Canvas::new(screens::CARD.0, screens::CARD.1, 1.5).ok_or(none)?;
+    let form = Settings {
+        key: "sk-ejemplo-0000abcd".into(),
+        model: "modelo-pequeno".into(),
+        ..Settings::default()
+    };
+    screens::settings(
+        &mut settings,
+        &font,
+        &SettingsView {
+            form: &form,
+            focus: Some(Field::Key),
+            status: "¡Listo! Conectado con modelo-pequeno.",
+        },
+    );
+    let mut history = Canvas::new(screens::CARD.0, screens::CARD.1, 1.5).ok_or(none)?;
+    let entry = |axel, text: &str| Entry {
+        axel,
+        text: text.into(),
+    };
+    screens::history(
+        &mut history,
+        &font,
+        &[
+            entry(false, "abre spotify"),
+            entry(true, "Abriendo Spotify."),
+            entry(false, "enséñame a guardar un documento"),
+            entry(
+                true,
+                "Vamos a guardar un documento. Primero abro el Bloc de notas.",
+            ),
+            entry(true, "Haga clic en Archivo, arriba a la izquierda."),
+        ],
+        0,
+        false,
+    );
+    for (layer, x) in [(&settings, 0), (&history, 675)] {
+        page2.pixmap.draw_pixmap(
+            x,
+            0,
+            layer.pixmap.as_ref(),
+            &PixmapPaint::default(),
+            Transform::identity(),
+            None,
+        );
+    }
+    page2
+        .pixmap
+        .save_png(format!("{out}.screens.png"))
+        .map_err(|e| e.to_string())?;
 
     page.pixmap.save_png(out).map_err(|e| e.to_string())
 }
