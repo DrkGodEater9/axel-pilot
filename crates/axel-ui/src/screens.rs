@@ -1,8 +1,6 @@
 //! The three things Axel draws: the start card, the floating ball and the frame.
 
-use fontdue::Font;
-
-use crate::canvas::{Area, Canvas, Rgb};
+use crate::canvas::{Area, Canvas, Font, Rgb};
 
 pub const SURFACE: Rgb = (236, 240, 247);
 pub const INK: Rgb = (30, 41, 66);

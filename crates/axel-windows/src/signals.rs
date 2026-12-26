@@ -1,6 +1,6 @@
 //! State shared by the window, the microphone and the assistant.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -10,8 +10,8 @@ pub struct Signals {
     pub cancel: AtomicBool,
     /// A new request: its first sentence cuts off older speech.
     pub interrupt: AtomicBool,
-    /// Duration of the last button search, to measure slow PCs.
-    pub search_ms: AtomicU64,
+    /// The assistant shows as the ball, not as the card.
+    pub compact: AtomicBool,
     deaf_until: Mutex<Option<Instant>>,
 }
 
