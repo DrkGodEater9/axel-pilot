@@ -6,6 +6,7 @@ Add-Type -Namespace Smoke -Name Win -MemberDefinition @"
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, string l);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, int[] rect);
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
 "@
 New-Item -ItemType Directory -Force screens | Out-Null
@@ -46,4 +47,22 @@ Start-Sleep 1
 Save-Screen "2-lesson"
 $app.Refresh()
 "still running: $(-not $app.HasExited)"
-Stop-Process -Id $app.Id -Force
+if ($frame) {
+    # The corner of the frame window is empty: it must look like what is behind it.
+    $rect = New-Object int[] 4
+    [Smoke.Win]::GetWindowRect([Smoke.Win]::FindWindow("AxelNeon", [NullString]::Value), $rect) | Out-Null
+    function Get-Corner {
+        $dot = New-Object System.Drawing.Bitmap 1, 1
+        $g = [System.Drawing.Graphics]::FromImage($dot)
+        $g.CopyFromScreen($rect[0] + 1, $rect[1] + 1, 0, 0, $dot.Size)
+        $c = $dot.GetPixel(0, 0); $g.Dispose(); $dot.Dispose()
+        "$($c.R),$($c.G),$($c.B)"
+    }
+    $with = Get-Corner
+    Start-Sleep 1
+    $later = Get-Corner
+    Stop-Process -Id $app.Id -Force
+    Start-Sleep 1
+    "frame corner: $with then $later, without frame: $(Get-Corner)"
+}
+Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
