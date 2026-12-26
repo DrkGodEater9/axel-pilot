@@ -2,12 +2,15 @@
 #![cfg(windows)]
 
 mod app;
+mod apps;
+mod clipboard;
 mod finder;
 mod launcher;
 mod overlay;
 mod running;
 mod signals;
 mod speaker;
+mod store;
 mod surface;
 mod voice;
 mod window;

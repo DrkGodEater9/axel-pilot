@@ -12,6 +12,8 @@ pub struct Signals {
     pub interrupt: AtomicBool,
     /// The assistant shows as the ball, not as the card.
     pub compact: AtomicBool,
+    /// Settings or history are open: what is said is not a command.
+    pub configuring: AtomicBool,
     deaf_until: Mutex<Option<Instant>>,
 }
 

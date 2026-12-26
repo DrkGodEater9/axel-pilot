@@ -18,6 +18,7 @@ fn main() {
     use axel_core::assistant::Assistant;
 
     println!("Modo de prueba: sin Windows solo se muestran las acciones.");
-    let mut assistant = Assistant::new(dry_run::DryRun, dry_run::DryRun, dry_run::DryRun);
+    use dry_run::DryRun;
+    let mut assistant = Assistant::new(DryRun, DryRun, DryRun, DryRun);
     console::run(&mut assistant);
 }

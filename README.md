@@ -7,7 +7,7 @@ Usted: abre power point
 Axel: Abriendo PowerPoint.
 ```
 
-Axel speaks Spanish. It recognizes speech on the PC itself and uses no AI model yet.
+Axel speaks Spanish. It recognizes speech on the PC itself and works without AI. With your own AI key it also answers questions and guides tasks it has no lesson for.
 
 **Status:** first prototype. It builds and passes its tests on Windows, but has not been tried on a real PC. See the [roadmap](docs/roadmap.md).
 
@@ -15,6 +15,8 @@ Axel speaks Spanish. It recognizes speech on the PC itself and uses no AI model 
 
 - [Try it without programming](#try-it-without-programming)
 - [What you can say](#what-you-can-say)
+- [Connect an AI](#connect-an-ai)
+- [Privacy](#privacy)
 - [Build it yourself](#build-it-yourself)
 - [If something fails](#if-something-fails)
 - [Development](#development)
@@ -48,7 +50,7 @@ Say it or type it. Courtesies and common variants work too: "me puedes abrir Wor
 | `salir` | Closes Axel |
 | `pare` or the Esc key | Stops the current step |
 
-It can open Word, Excel, PowerPoint, Notepad, Calculator, Paint, Chrome and Edge.
+It opens any program in the Windows Start menu, Store apps included: `abre Spotify`.
 
 ### Lessons
 
@@ -62,6 +64,26 @@ Open the program first, then ask. Axel highlights each button and waits for your
 | Notepad | `enséñame a guardar un documento` |
 
 Button names have not all been checked against real Office installations. If Axel cannot find one, it says so.
+
+## Connect an AI
+
+Optional. It costs whatever your AI service charges.
+
+1. Press **IA** on the Axel window.
+2. Choose the service with the arrows: OpenAI, Anthropic, Google Gemini, Groq, OpenRouter, Ollama on the same PC, or any OpenAI-compatible address.
+3. Click the key box and paste your API key with Ctrl+V.
+4. Press **Probar y guardar**. Axel picks a small model; the arrows next to **Modelo** change it.
+
+Typed questions go to the AI when no command or lesson applies. Spoken ones only if they mention "Axel" or start with "cómo hago", "enséñame" or "ayúdame a", so a television does not use up your credit.
+
+The AI can open an installed program, search the web, answer, or highlight one button at a time for you to click. It cannot click, type or run anything by itself.
+
+## Privacy
+
+- Speech is recognized on the PC. Audio is never sent or saved.
+- The AI service receives what you asked, the last few sentences of the conversation, the names of installed programs and the names of the buttons and menus on screen. Not document contents, lists or screenshots.
+- The key is encrypted with your Windows account and stored in `%APPDATA%\AxelPilot`.
+- **Historial** shows what was said, stored in the same folder. You can delete it, or turn it off in the **IA** screen.
 
 ## Build it yourself
 
@@ -93,7 +115,9 @@ On Linux or macOS, `cargo run -p axel-app` starts a text rehearsal that only pri
 | `Sin voz (no hay micrófono)` | Connect a microphone and reopen Axel, or type in the box |
 | Axel does not react to your voice | Check that Windows lets desktop apps use the microphone |
 | `No encontré ese botón en la pantalla.` | Open the program, keep its window in front and ask again |
-| `Para eso necesito la inteligencia artificial` | Formulas need AI, which is not connected yet |
+| `Para eso necesito la inteligencia artificial` | [Connect an AI](#connect-an-ai) |
+| `No pude hablar con la inteligencia artificial` | Check the internet, then open **IA** and press **Probar y guardar** to see the reason |
+| `quiero abrir` does not highlight inside the Start menu | Windows draws the Start menu above other programs. Axel says what to click and checks that it opened |
 | The build cannot find `libvosk` | Run `setup.ps1` from the repository root |
 
 ## Development

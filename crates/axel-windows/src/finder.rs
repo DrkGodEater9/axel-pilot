@@ -5,8 +5,7 @@ use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use axel_core::catalog;
-use axel_core::ports::{Guide, GuideOutcome, Place};
+use axel_core::ports::{Guide, GuideOutcome, Place, Screen};
 use axel_core::text::score;
 use uiautomation::types::{ControlType, Handle, TreeScope, UIProperty};
 use uiautomation::variants::Variant;
@@ -19,6 +18,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use crate::signals::Signals;
 use crate::{overlay, running, wide};
+
+const MOST_BUTTONS: usize = 80;
 
 pub struct WinGuide {
     automation: UIAutomation,
@@ -123,14 +124,47 @@ impl WinGuide {
     /// Whether what the highlighted button would do has already happened.
     fn already_done(names: &[String], place: Place) -> impl Fn() -> bool {
         let start = place == Place::Taskbar && names.iter().any(|n| n == "Inicio");
-        let app = (place == Place::Window)
-            .then(|| names.first().and_then(|n| catalog::find(n)))
-            .flatten()
-            .filter(|app| !running::is_on_screen(app.target, app.name));
-        move || {
-            (start && running::start_menu_open())
-                || app.is_some_and(|a| running::is_on_screen(a.target, a.name))
+        move || start && running::start_menu_open()
+    }
+
+    /// Buttons and menus of the window the person is using. Lists, links and
+    /// text are left out: they often hold private things such as mail.
+    fn buttons(&self, window: HWND) -> uiautomation::Result<Vec<String>> {
+        let root = self
+            .automation
+            .element_from_handle(Handle::from(window as isize))?;
+        let cache = self.automation.create_cache_request()?;
+        for property in [UIProperty::Name, UIProperty::ControlType] {
+            cache.add_property(property)?;
         }
+        let visible = self.automation.create_property_condition(
+            UIProperty::IsOffscreen,
+            Variant::from(false),
+            None,
+        )?;
+        let mut names: Vec<String> = Vec::new();
+        for element in root.find_all_build_cache(TreeScope::Descendants, &visible, &cache)? {
+            let longest = match element.get_cached_control_type() {
+                Ok(ControlType::Button | ControlType::MenuItem | ControlType::SplitButton) => 40,
+                // Browser tabs are titles of pages; ribbon tabs are one word.
+                Ok(ControlType::TabItem) => 20,
+                _ => continue,
+            };
+            let Ok(name) = element.get_cached_name() else {
+                continue;
+            };
+            let name = name.trim();
+            if !name.is_empty()
+                && name.chars().count() <= longest
+                && !names.iter().any(|n| n == name)
+            {
+                names.push(name.to_owned());
+                if names.len() == MOST_BUTTONS {
+                    break;
+                }
+            }
+        }
+        Ok(names)
     }
 
     /// Screen rectangle of the best match inside `window`.
@@ -158,8 +192,13 @@ impl WinGuide {
             let Ok(name) = element.get_cached_name() else {
                 continue;
             };
+            let kind = element.get_cached_control_type();
+            // Text boxes and documents contain whatever the person wrote.
+            if matches!(kind, Ok(ControlType::Edit | ControlType::Document)) {
+                continue;
+            }
             let clickable = matches!(
-                element.get_cached_control_type(),
+                kind,
                 Ok(ControlType::Button
                     | ControlType::MenuItem
                     | ControlType::TabItem
@@ -219,5 +258,13 @@ impl Guide for WinGuide {
             }
         }
         GuideOutcome::NotFound
+    }
+}
+
+impl Screen for WinGuide {
+    fn visible_buttons(&mut self) -> Vec<String> {
+        self.target_window(Place::Window)
+            .and_then(|window| self.buttons(window).ok())
+            .unwrap_or_default()
     }
 }

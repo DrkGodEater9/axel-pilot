@@ -6,16 +6,17 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use axel_core::command;
+use axel_core::settings::Settings;
 use axel_ui::canvas::{load_font, Canvas, Font};
-use axel_ui::screens::{self, CardView};
+use axel_ui::screens;
+use axel_ui::state::{Effect, Screen, State};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_BACK, VK_RETURN};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use crate::signals::Signals;
-use crate::{surface, wide};
+use crate::{clipboard, store, surface, wide};
 
 const REFRESH: u32 = WM_APP + 1;
 const COMPACT: u32 = WM_APP + 2;
@@ -28,25 +29,23 @@ pub struct Input {
     pub spoken: bool,
 }
 
-#[derive(Default)]
-struct View {
-    typed: String,
-    said: String,
-    heard: String,
+/// What the assistant thread receives.
+pub enum Message {
+    Input(Input),
+    Configure(Settings),
 }
 
 /// Handle to the window that other threads may use.
 pub struct Ui {
     window: isize,
-    view: Mutex<View>,
+    view: Mutex<State>,
     bubble: AtomicBool,
-    listening: AtomicBool,
     signals: Arc<Signals>,
 }
 
 /// The window procedure has no user argument, and there is only one window.
 static UI: OnceLock<Arc<Ui>> = OnceLock::new();
-static INPUT: OnceLock<Sender<Input>> = OnceLock::new();
+static INPUT: OnceLock<Sender<Message>> = OnceLock::new();
 static FONT: OnceLock<Font> = OnceLock::new();
 
 impl Ui {
@@ -68,8 +67,7 @@ impl Ui {
 
     /// The microphone is open; the ball says so.
     pub fn set_listening(&self) {
-        self.listening.store(true, Ordering::Relaxed);
-        self.post(REFRESH);
+        self.update(|v| v.listening = true);
     }
 
     pub fn show_status(&self, text: &str) {
@@ -85,7 +83,7 @@ impl Ui {
         self.post(WM_CLOSE);
     }
 
-    fn update(&self, change: impl FnOnce(&mut View)) {
+    fn update(&self, change: impl FnOnce(&mut State)) {
         if let Ok(mut view) = self.view.lock() {
             change(&mut view);
         }
@@ -136,25 +134,15 @@ fn render(window: HWND, ui: &Ui) {
     let Some(mut canvas) = Canvas::new(width, height, zoom()) else {
         return;
     };
-    let listening = ui.listening.load(Ordering::Relaxed);
     if let Ok(view) = ui.view.lock() {
         if compact {
             let bubble = ui
                 .bubble
                 .load(Ordering::Relaxed)
                 .then_some(view.said.as_str());
-            screens::floating(&mut canvas, font, bubble, listening);
+            screens::floating(&mut canvas, font, bubble, view.listening);
         } else {
-            screens::card(
-                &mut canvas,
-                font,
-                &CardView {
-                    said: &view.said,
-                    heard: &view.heard,
-                    listening,
-                    typed: &view.typed,
-                },
-            );
+            view.draw(&mut canvas, font);
         }
     }
     surface::present(window, &canvas);
@@ -196,7 +184,7 @@ pub struct Window {
 }
 
 impl Window {
-    pub fn create(input: Sender<Input>, signals: Arc<Signals>) -> Result<Self, String> {
+    pub fn create(input: Sender<Message>, signals: Arc<Signals>) -> Result<Self, String> {
         let class = wide("AxelWindow");
         let title = wide("AxelPilot");
         FONT.set(system_font()?)
@@ -231,9 +219,8 @@ impl Window {
 
             let ui = Arc::new(Ui {
                 window: window as isize,
-                view: Mutex::new(View::default()),
+                view: Mutex::new(State::default()),
                 bubble: AtomicBool::new(false),
-                listening: AtomicBool::new(false),
                 signals,
             });
             UI.set(ui.clone()).map_err(|_| "la ventana ya existe")?;
@@ -264,34 +251,71 @@ impl Window {
     }
 }
 
-/// A character typed on the card: the text box is drawn, not a Windows control.
-fn key(window: HWND, ui: &Ui, code: u32) {
-    let mut sent = None;
-    if let Ok(mut view) = ui.view.lock() {
-        if code == u32::from(VK_RETURN) {
-            sent = Some(std::mem::take(&mut view.typed));
-        } else if code == u32::from(VK_BACK) {
-            view.typed.pop();
-        } else if let Some(c) = char::from_u32(code).filter(|c| !c.is_control()) {
-            if view.typed.chars().count() < 80 {
-                view.typed.push(c);
-            }
-        }
-    }
-    render(window, ui);
-    let Some(text) = sent.filter(|t| !t.trim().is_empty()) else {
+/// Changes what the card shows, then does what only Windows can.
+fn act(window: HWND, ui: &Arc<Ui>, change: impl FnOnce(&mut State) -> Effect) {
+    let Ok(effect) = ui.view.lock().map(|mut view| change(&mut view)) else {
         return;
     };
+    match effect {
+        Effect::None => {}
+        // SAFETY: our own window, on its own thread.
+        Effect::Close => unsafe {
+            DestroyWindow(window);
+            return;
+        },
+        Effect::Submit(text) => submit(ui, text),
+        Effect::OpenSettings => {
+            let saved = store::load();
+            if let Ok(mut view) = ui.view.lock() {
+                view.show_settings(saved);
+            }
+        }
+        Effect::OpenHistory => {
+            let entries = store::history().entries();
+            if let Ok(mut view) = ui.view.lock() {
+                view.show_history(entries);
+            }
+        }
+        Effect::ClearHistory => store::history().clear(),
+        Effect::Save(settings) => save(ui.clone(), settings),
+    }
+    let configuring = ui.view.lock().is_ok_and(|v| v.screen != Screen::Home);
+    ui.signals.configuring.store(configuring, Ordering::Relaxed);
+    render(window, ui);
+}
+
+fn submit(ui: &Ui, text: String) {
     // A stop word cannot wait in line behind the step it has to stop.
     if command::is_stop(&text) {
         ui.signals.cancel.store(true, Ordering::Relaxed);
     } else if let Some(input) = INPUT.get() {
         // The assistant thread only ends when the program does.
-        let _ = input.send(Input {
+        let _ = input.send(Message::Input(Input {
             text,
             spoken: false,
-        });
+        }));
     }
+}
+
+/// Trying the connection takes seconds, so it happens apart from the window.
+fn save(ui: Arc<Ui>, mut settings: Settings) {
+    std::thread::spawn(move || {
+        // Without a key there is no AI to try; the rest is still saved.
+        let checked = if settings.has_ai() || !settings.key.is_empty() {
+            axel_ai::check(settings)
+        } else {
+            settings.model.clear();
+            Ok((settings, Vec::new()))
+        };
+        let result = checked.and_then(|(mut settings, models)| {
+            store::save(&mut settings)?;
+            if let Some(input) = INPUT.get() {
+                let _ = input.send(Message::Configure(settings.clone()));
+            }
+            Ok((settings, models))
+        });
+        ui.update(|v| v.checked(result));
+    });
 }
 
 /// Where the mouse is, in units of the design.
@@ -315,7 +339,9 @@ unsafe extern "system" fn window_proc(
     match message {
         REFRESH => render(window, ui),
         COMPACT => {
-            if !ui.signals.compact.swap(true, Ordering::Relaxed) {
+            if !ui.signals.configuring.load(Ordering::Relaxed)
+                && !ui.signals.compact.swap(true, Ordering::Relaxed)
+            {
                 render(window, ui);
                 place(window, true);
             }
@@ -332,7 +358,19 @@ unsafe extern "system" fn window_proc(
             ui.bubble.store(false, Ordering::Relaxed);
             render(window, ui);
         }
-        WM_CHAR if !ui.signals.compact.load(Ordering::Relaxed) => key(window, ui, wparam as u32),
+        WM_CHAR if !ui.signals.compact.load(Ordering::Relaxed) => {
+            // Ctrl+V arrives as this control character.
+            if wparam == 0x16 {
+                if let Some(text) = clipboard::text(window) {
+                    act(window, ui, |view| {
+                        view.paste(&text);
+                        Effect::None
+                    });
+                }
+            } else if let Some(c) = char::from_u32(wparam as u32) {
+                act(window, ui, |view| view.key(c));
+            }
+        }
         // The top of the card drags it; it has no Windows title bar.
         WM_NCHITTEST => {
             let mut cursor = POINT {
@@ -343,7 +381,7 @@ unsafe extern "system" fn window_proc(
             let (x, y) = (cursor.x as f32 / zoom(), cursor.y as f32 / zoom());
             let title = !ui.signals.compact.load(Ordering::Relaxed)
                 && y < 90.0
-                && !screens::card_close().contains(x, y);
+                && !ui.view.lock().is_ok_and(|v| v.is_button(x, y));
             return if title { HTCAPTION } else { HTCLIENT } as LRESULT;
         }
         WM_LBUTTONUP => {
@@ -357,8 +395,8 @@ unsafe extern "system" fn window_proc(
                     place(window, false);
                     SetForegroundWindow(window);
                 }
-            } else if screens::card_close().contains(x, y) {
-                DestroyWindow(window);
+            } else {
+                act(window, ui, |view| view.click(x, y));
             }
         }
         WM_DESTROY => PostQuitMessage(0),

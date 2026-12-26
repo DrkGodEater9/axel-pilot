@@ -11,3 +11,12 @@ GCC runtime libraries (libgcc, libstdc++)
 
 winpthreads (libwinpthread), from the mingw-w64 project, MIT and BSD style licenses
   https://www.mingw-w64.org
+
+ureq and its Rust dependencies (HTTP client), MIT or Apache License 2.0
+  https://github.com/algesten/ureq
+
+native-tls and schannel (TLS through Windows), MIT or Apache License 2.0
+  https://github.com/sfackler/rust-native-tls
+
+webpki-roots certificate list, CDLA-Permissive-2.0
+  https://github.com/rustls/webpki-roots

@@ -1,14 +1,16 @@
 //! Turns a sentence in Spanish into a [`Command`]. No AI involved.
 
-use crate::catalog::{self, App};
+use crate::catalog::{App, Catalog};
 use crate::text::normalize;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
     /// Do it for me.
-    Open(&'static App),
+    Open(App),
     /// Teach me to open it.
-    Teach(&'static App),
+    Teach(App),
+    /// Asked to open something that is not among the programs.
+    Missing(String),
     Search(String),
     /// Highlight a button by name.
     Show(String),
@@ -62,7 +64,7 @@ const SHOW: &[&str] = &[
 ];
 const LESSON: &[&str] = &["enseñame a", "como hago para", "como", "quiero"];
 
-pub fn parse(input: &str) -> Command {
+pub fn parse(input: &str, catalog: &Catalog) -> Command {
     let clean = direct(input);
     let clean = clean.as_str();
     match normalize(clean).as_str() {
@@ -76,11 +78,14 @@ pub fn parse(input: &str) -> Command {
         _ => {}
     }
     // Order matters: "quiero abrir" must win over "quiero".
-    if let Some(app) = after(clean, TEACH).and_then(|rest| catalog::find(&rest)) {
+    if let Some(app) = after(clean, TEACH).and_then(|rest| catalog.find(&rest).cloned()) {
         return Command::Teach(app);
     }
-    if let Some(app) = after(clean, OPEN).and_then(|rest| catalog::find(&rest)) {
-        return Command::Open(app);
+    if let Some(rest) = after(clean, OPEN) {
+        return match catalog.find(&rest) {
+            Some(app) => Command::Open(app.clone()),
+            None => Command::Missing(rest),
+        };
     }
     if let Some(query) = after(clean, SEARCH) {
         return Command::Search(query);
@@ -187,8 +192,12 @@ pub fn search_url(query: &str) -> String {
 mod tests {
     use super::*;
 
-    fn app(id: &str) -> &'static App {
-        catalog::by_id(id).expect("known app")
+    fn app(id: &str) -> App {
+        Catalog::default().by_id(id).expect("known app").clone()
+    }
+
+    fn parse(input: &str) -> Command {
+        super::parse(input, &Catalog::default())
     }
 
     #[test]
@@ -244,7 +253,7 @@ mod tests {
 
     #[test]
     fn programs_outside_the_catalog_are_never_opened() {
-        assert_eq!(parse("abre cmd"), Command::Unknown);
+        assert_eq!(parse("abre cmd"), Command::Missing("cmd".into()));
         assert_eq!(parse("abre"), Command::Unknown);
     }
 

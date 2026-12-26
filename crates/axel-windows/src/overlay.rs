@@ -16,7 +16,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use crate::signals::Signals;
-use crate::{surface, wide};
+use crate::surface::Surface;
+use crate::wide;
 
 const WAIT: Duration = Duration::from_secs(30);
 
@@ -82,7 +83,11 @@ pub(crate) fn point_at(target: RECT, signals: &Signals, done: &dyn Fn() -> bool)
             (target.bottom - target.top) as f32 / dpi,
         );
         frame.halo(inner, 8.0, screens::ACCENT, 1.0);
-        surface::present(window, &frame);
+        let Some(glow) = Surface::new(&frame) else {
+            DestroyWindow(window);
+            return GuideOutcome::NotFound;
+        };
+        glow.show(window, 255);
         ShowWindow(window, SW_SHOWNOACTIVATE);
 
         // Left-handed people may have swapped the mouse buttons.
@@ -105,7 +110,7 @@ pub(crate) fn point_at(target: RECT, signals: &Signals, done: &dyn Fn() -> bool)
             let phase = (started.elapsed().as_millis() % 1600) as f32 / 1600.0;
             let alpha = (195.0 + 60.0 * (phase * std::f32::consts::TAU).cos()) as u8;
             if alpha != shown {
-                surface::fade(window, alpha);
+                glow.show(window, alpha);
                 shown = alpha;
             }
 

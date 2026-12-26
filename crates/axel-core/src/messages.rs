@@ -4,7 +4,11 @@ pub const GREETING: &str = "Hola, soy Axel. Diga qué necesita, o escriba ayuda.
 pub const HELP: &str = "Puede decir: abre Word, quiero abrir Word, busca recetas, señala Archivo, enséñame a guardar un documento, repite, o salir.";
 pub const UNKNOWN: &str = "Todavía no sé hacer eso. Escriba ayuda para ver ejemplos.";
 pub const NEEDS_AI: &str =
-    "Para eso necesito la inteligencia artificial, que todavía no está conectada.";
+    "Para eso necesito la inteligencia artificial. Pida que le pongan la clave con el botón IA.";
+pub const THINKING: &str = "Un momento, lo estoy pensando.";
+pub const AI_FAILED: &str =
+    "No pude hablar con la inteligencia artificial. Revise el internet o la clave en el botón IA.";
+pub const AI_GAVE_UP: &str = "Llevamos muchos pasos. Paremos aquí y me dice cómo va.";
 pub const GOODBYE: &str = "Hasta luego.";
 pub const NOTHING_TO_REPEAT: &str = "Todavía no he dicho nada.";
 pub const WELL_DONE: &str = "Muy bien.";
@@ -20,6 +24,10 @@ pub fn could_not_open(name: &str) -> String {
     format!("No pude abrir {name}. Puede que no esté instalado.")
 }
 
+pub fn not_installed(name: &str) -> String {
+    format!("No encontré {name} entre sus programas.")
+}
+
 pub fn searching(query: &str) -> String {
     format!("Buscando {query}.")
 }
@@ -30,12 +38,8 @@ pub fn point_at(name: &str) -> String {
 
 pub const PRESS_START: &str = "Haga clic en el botón Inicio, el que está brillando.";
 
-pub fn now_click(name: &str) -> String {
-    format!("Muy bien. Ahora busco {name}.")
-}
-
-pub fn type_name(name: &str) -> String {
-    format!("No veo {name} ahí. Escriba {name} con el teclado y yo se lo señalo.")
+pub fn open_from_start(name: &str) -> String {
+    format!("Muy bien. Ahora haga clic en {name}. Si no lo ve, escriba {name} y pulse Enter.")
 }
 
 pub fn is_open(name: &str) -> String {
