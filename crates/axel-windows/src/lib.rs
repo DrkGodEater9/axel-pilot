@@ -8,6 +8,7 @@ mod overlay;
 mod running;
 mod signals;
 mod speaker;
+mod surface;
 mod voice;
 mod window;
 

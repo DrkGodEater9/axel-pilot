@@ -8,7 +8,7 @@ use tiny_skia::{PixmapPaint, Transform};
 fn main() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     let font = std::fs::read(args.next().ok_or("falta la fuente")?).map_err(|e| e.to_string())?;
-    let font = load_font(&font).ok_or("fuente no válida")?;
+    let font = load_font(font).ok_or("fuente no válida")?;
     let out = args.next().ok_or("falta la salida")?;
     let none = "no hay memoria";
 

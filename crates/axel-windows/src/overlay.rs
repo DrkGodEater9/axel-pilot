@@ -4,39 +4,20 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use axel_core::ports::GuideOutcome;
-use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows_sys::Win32::Graphics::Gdi::{
-    BeginPaint, CreateSolidBrush, DeleteObject, EndPaint, FillRect, FrameRect, InflateRect,
-    PtInRect, PAINTSTRUCT,
-};
+use axel_ui::canvas::{Area, Canvas};
+use axel_ui::screens;
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON, VK_RBUTTON,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use crate::signals::Signals;
-use crate::wide;
+use crate::{surface, wide};
 
-/// Space between the control and the outer edge of the glow, in pixels.
-const MARGIN: i32 = 14;
 const WAIT: Duration = Duration::from_secs(30);
-
-const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
-    r as u32 | (g as u32) << 8 | (b as u32) << 16
-}
-
-/// Colour that Windows renders as fully transparent.
-const TRANSPARENT: COLORREF = rgb(1, 2, 3);
-/// Outer to inner, two pixels each.
-const GLOW: [COLORREF; 6] = [
-    rgb(0, 70, 110),
-    rgb(0, 140, 200),
-    rgb(0, 255, 255),
-    rgb(220, 255, 255),
-    rgb(0, 255, 255),
-    rgb(0, 140, 200),
-];
 
 unsafe extern "system" fn window_proc(
     window: HWND,
@@ -44,26 +25,7 @@ unsafe extern "system" fn window_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    if message != WM_PAINT {
-        return DefWindowProcW(window, message, wparam, lparam);
-    }
-    let mut paint: PAINTSTRUCT = std::mem::zeroed();
-    let dc = BeginPaint(window, &mut paint);
-    let mut area: RECT = std::mem::zeroed();
-    GetClientRect(window, &mut area);
-    let background = CreateSolidBrush(TRANSPARENT);
-    FillRect(dc, &area, background);
-    DeleteObject(background);
-    for colour in GLOW {
-        let brush = CreateSolidBrush(colour);
-        for _ in 0..2 {
-            FrameRect(dc, &area, brush);
-            InflateRect(&mut area, -1, -1);
-        }
-        DeleteObject(brush);
-    }
-    EndPaint(window, &paint);
-    0
+    DefWindowProcW(window, message, wparam, lparam)
 }
 
 pub(crate) fn key_down(key: u16) -> bool {
@@ -84,15 +46,22 @@ pub(crate) fn point_at(target: RECT, signals: &Signals, done: &dyn Fn() -> bool)
         definition.lpszClassName = class.as_ptr();
         RegisterClassW(&definition); // Fails harmlessly once registered.
 
+        // The glow needs room around the control.
+        let dpi = GetDpiForSystem().max(96) as f32 / 96.0;
+        let margin = (24.0 * dpi) as i32;
+        let (width, height) = (
+            target.right - target.left + 2 * margin,
+            target.bottom - target.top + 2 * margin,
+        );
         let window = CreateWindowExW(
             WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             class.as_ptr(),
             class.as_ptr(),
             WS_POPUP,
-            target.left - MARGIN,
-            target.top - MARGIN,
-            target.right - target.left + 2 * MARGIN,
-            target.bottom - target.top + 2 * MARGIN,
+            target.left - margin,
+            target.top - margin,
+            width,
+            height,
             std::ptr::null_mut(),
             std::ptr::null_mut(),
             instance,
@@ -101,7 +70,18 @@ pub(crate) fn point_at(target: RECT, signals: &Signals, done: &dyn Fn() -> bool)
         if window.is_null() {
             return GuideOutcome::NotFound;
         }
-        SetLayeredWindowAttributes(window, TRANSPARENT, 255, LWA_COLORKEY | LWA_ALPHA);
+        let Some(mut frame) = Canvas::new(width as f32 / dpi, height as f32 / dpi, dpi) else {
+            DestroyWindow(window);
+            return GuideOutcome::NotFound;
+        };
+        let inner = Area::new(
+            margin as f32 / dpi,
+            margin as f32 / dpi,
+            (target.right - target.left) as f32 / dpi,
+            (target.bottom - target.top) as f32 / dpi,
+        );
+        frame.halo(inner, 8.0, screens::ACCENT, 1.0);
+        surface::present(window, &frame);
         ShowWindow(window, SW_SHOWNOACTIVATE);
 
         // Left-handed people may have swapped the mouse buttons.
@@ -120,15 +100,11 @@ pub(crate) fn point_at(target: RECT, signals: &Signals, done: &dyn Fn() -> bool)
             while PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
                 DispatchMessageW(&message);
             }
-            // Gentle blink.
-            let alpha = if (started.elapsed().as_millis() / 500).is_multiple_of(2) {
-                255
-            } else {
-                170
-            };
-            // Redraw only when the blink changes.
+            // A slow breathing pulse; only the opacity changes.
+            let phase = (started.elapsed().as_millis() % 1600) as f32 / 1600.0;
+            let alpha = (195.0 + 60.0 * (phase * std::f32::consts::TAU).cos()) as u8;
             if alpha != shown {
-                SetLayeredWindowAttributes(window, TRANSPARENT, alpha, LWA_COLORKEY | LWA_ALPHA);
+                surface::fade(window, alpha);
                 shown = alpha;
             }
 
@@ -152,7 +128,7 @@ pub(crate) fn point_at(target: RECT, signals: &Signals, done: &dyn Fn() -> bool)
                     break;
                 }
             }
-            sleep(Duration::from_millis(20));
+            sleep(Duration::from_millis(30));
         }
         DestroyWindow(window);
         outcome

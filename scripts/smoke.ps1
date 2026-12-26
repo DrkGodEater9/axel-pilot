@@ -30,11 +30,11 @@ $app.Refresh()
 "memory: $([math]::Round($app.WorkingSet64 / 1MB)) MB"
 Save-Screen "1-start"
 
-$edit = [Smoke.Win]::FindWindowEx($app.MainWindowHandle, [IntPtr]::Zero, "Edit", [NullString]::Value)
 # 0xF1 is n with tilde, spelled out so the file encoding does not matter.
 $text = "ens" + [char]0xE9 + [char]0xF1 + "ame a guardar un documento"
-[Smoke.Win]::SendMessage($edit, 0x000C, [IntPtr]::Zero, $text) | Out-Null
-[Smoke.Win]::PostMessage($edit, 0x0100, [IntPtr]13, [IntPtr]::Zero) | Out-Null
+foreach ($letter in ($text + [char]13).ToCharArray()) {
+    [Smoke.Win]::PostMessage($app.MainWindowHandle, 0x0102, [IntPtr][int]$letter, [IntPtr]::Zero) | Out-Null
+}
 $frame = $false
 for ($i = 0; $i -lt 150 -and -not $frame; $i++) {
     Start-Sleep -Milliseconds 100

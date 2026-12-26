@@ -1,11 +1,12 @@
 //! Soft shapes and text on a transparent bitmap. No platform code.
 
-use fontdue::{Font, FontSettings};
+use ab_glyph::{Font as _, FontVec, ScaleFont as _};
 use tiny_skia::{
     Color, FillRule, FilterQuality, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Stroke,
     Transform,
 };
 
+pub type Font = FontVec;
 pub type Rgb = (u8, u8, u8);
 
 #[derive(Clone, Copy)]
@@ -142,30 +143,35 @@ impl Canvas {
         color: Rgb,
         alpha: u8,
     ) {
-        let Some(mut layer) = Pixmap::new(self.pixmap.width(), self.pixmap.height()) else {
+        let moved = Area::new(a.x + dx, a.y + dy, a.w, a.h);
+        let Some(path) = rounded(moved, radius) else {
             return;
         };
-        let moved = Area::new(a.x + dx, a.y + dy, a.w, a.h);
-        if let Some(path) = rounded(moved, radius) {
-            layer.fill_path(
-                &path,
-                &paint(color, alpha),
-                FillRule::Winding,
-                self.transform(),
-                None,
-            );
-        }
-        blur(&mut layer, (softness * self.scale / 2.0) as usize);
-        self.over(&layer);
+        self.blurred(moved.inset(-1.5 * softness), softness, |layer, t| {
+            layer.fill_path(&path, &paint(color, alpha), FillRule::Winding, t, None);
+        });
     }
 
-    fn over(&mut self, layer: &Pixmap) {
+    /// Draws on a layer covering `bounds`, blurs it and lays it on the surface.
+    fn blurred(&mut self, bounds: Area, softness: f32, draw: impl FnOnce(&mut Pixmap, Transform)) {
+        let x = (bounds.x * self.scale).floor() as i32;
+        let y = (bounds.y * self.scale).floor() as i32;
+        let width = (bounds.w * self.scale).ceil() as u32 + 1;
+        let height = (bounds.h * self.scale).ceil() as u32 + 1;
+        let Some(mut layer) = Pixmap::new(width, height) else {
+            return;
+        };
+        draw(
+            &mut layer,
+            self.transform().post_translate(-x as f32, -y as f32),
+        );
+        blur(&mut layer, (softness * self.scale / 2.0) as usize);
         let settings = PixmapPaint {
             quality: FilterQuality::Nearest,
             ..PixmapPaint::default()
         };
         self.pixmap
-            .draw_pixmap(0, 0, layer.as_ref(), &settings, Transform::identity(), None);
+            .draw_pixmap(x, y, layer.as_ref(), &settings, Transform::identity(), None);
     }
 
     /// Neumorphic surface: light comes from the top left.
@@ -198,16 +204,14 @@ impl Canvas {
     pub fn halo(&mut self, a: Area, radius: f32, color: Rgb, strength: f32) {
         let alpha = (200.0 * strength.clamp(0.0, 1.0)) as u8;
         let ring = a.inset(-5.0);
-        if let Some(mut layer) = Pixmap::new(self.pixmap.width(), self.pixmap.height()) {
-            if let Some(path) = rounded(ring, radius + 5.0) {
+        if let Some(path) = rounded(ring, radius + 5.0) {
+            self.blurred(ring.inset(-22.0), 14.0, |layer, t| {
                 let stroke = Stroke {
                     width: 9.0,
                     ..Stroke::default()
                 };
-                layer.stroke_path(&path, &paint(color, alpha), &stroke, self.transform(), None);
-            }
-            blur(&mut layer, (7.0 * self.scale) as usize);
-            self.over(&layer);
+                layer.stroke_path(&path, &paint(color, alpha), &stroke, t, None);
+            });
         }
         self.outline(ring, radius + 5.0, 6.0, (255, 255, 255), 255);
         self.outline(ring, radius + 5.0, 3.0, color, 255);
@@ -215,10 +219,13 @@ impl Canvas {
 
     /// Writes `text` centred in `area`, wrapping and dropping what does not fit.
     pub fn text(&mut self, font: &Font, text: &str, area: Area, size: f32, color: Rgb) {
-        let px = size * self.scale;
+        // `size` is the em size, as in design tools.
+        let em = font.units_per_em().unwrap_or(1000.0);
+        let px = size * self.scale * font.height_unscaled() / em;
+        let font = font.as_scaled(px);
         let width = |s: &str| -> f32 {
             s.chars()
-                .map(|c| font.metrics(c, px).advance_width)
+                .map(|c| font.h_advance(font.glyph_id(c)))
                 .sum::<f32>()
         };
         let mut lines: Vec<String> = Vec::new();
@@ -231,48 +238,48 @@ impl Canvas {
                 _ => lines.push(word.to_owned()),
             }
         }
-        let height = px * 1.3;
+        let height = size * self.scale * 1.35;
         lines.truncate(((area.h * self.scale / height) as usize).max(1));
         let top = area.y * self.scale + (area.h * self.scale - height * lines.len() as f32) / 2.0;
+        let middle = (height + font.ascent() + font.descent()) / 2.0;
         for (row, line) in lines.iter().enumerate() {
-            let baseline = top + height * row as f32 + px;
+            let baseline = top + height * row as f32 + middle;
             let mut x = area.x * self.scale + (area.w * self.scale - width(line)) / 2.0;
             for c in line.chars() {
-                let (metrics, coverage) = font.rasterize(c, px);
-                self.glyph(
-                    (x as i32) + metrics.xmin,
-                    baseline as i32 - metrics.height as i32 - metrics.ymin,
-                    metrics.width,
-                    &coverage,
-                    color,
-                );
-                x += metrics.advance_width;
+                let id = font.glyph_id(c);
+                let glyph = id.with_scale_and_position(px, ab_glyph::point(x, baseline));
+                if let Some(outline) = font.font.outline_glyph(glyph) {
+                    let origin = outline.px_bounds().min;
+                    outline.draw(|gx, gy, coverage| {
+                        self.blend(
+                            origin.x as i32 + gx as i32,
+                            origin.y as i32 + gy as i32,
+                            coverage,
+                            color,
+                        );
+                    });
+                }
+                x += font.h_advance(id);
             }
         }
     }
 
-    fn glyph(&mut self, x: i32, y: i32, width: usize, coverage: &[u8], color: Rgb) {
-        if width == 0 {
+    /// Premultiplied "source over" of one pixel.
+    fn blend(&mut self, x: i32, y: i32, coverage: f32, color: Rgb) {
+        let (w, h) = (self.pixmap.width() as i32, self.pixmap.height() as i32);
+        if x < 0 || y < 0 || x >= w || y >= h {
             return;
         }
-        let (w, h) = (self.pixmap.width() as i32, self.pixmap.height() as i32);
+        let a = (coverage.clamp(0.0, 1.0) * 255.0) as u32;
+        let at = ((y * w + x) * 4) as usize;
         let data = self.pixmap.data_mut();
-        for (i, &a) in coverage.iter().enumerate() {
-            let (px, py) = (x + (i % width) as i32, y + (i / width) as i32);
-            if a == 0 || px < 0 || py < 0 || px >= w || py >= h {
-                continue;
-            }
-            let at = ((py * w + px) * 4) as usize;
-            // Premultiplied "source over".
-            let a = u32::from(a);
-            for (channel, value) in [color.0, color.1, color.2, 255].into_iter().enumerate() {
-                let old = u32::from(data[at + channel]);
-                data[at + channel] = ((u32::from(value) * a + old * (255 - a)) / 255) as u8;
-            }
+        for (channel, value) in [color.0, color.1, color.2, 255].into_iter().enumerate() {
+            let old = u32::from(data[at + channel]);
+            data[at + channel] = ((u32::from(value) * a + old * (255 - a)) / 255) as u8;
         }
     }
 }
 
-pub fn load_font(bytes: &[u8]) -> Option<Font> {
-    Font::from_bytes(bytes, FontSettings::default()).ok()
+pub fn load_font(bytes: Vec<u8>) -> Option<Font> {
+    FontVec::try_from_vec(bytes).ok()
 }

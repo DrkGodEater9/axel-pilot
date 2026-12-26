@@ -6,6 +6,7 @@ edition.workspace = true
 publish.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+axel-ui = { path = "../axel-ui" }
 axel-core = { path = "../axel-core" }
 cpal = "0.18"
 uiautomation = "0.26"

@@ -94,7 +94,7 @@ impl WinGuide {
         // SAFETY: our own window; the rectangles are local.
         unsafe {
             let window = self.own_window;
-            if GetWindowLongPtrW(window, GWL_STYLE) as u32 & WS_POPUP == 0 {
+            if !self.signals.compact.load(Ordering::Relaxed) {
                 return;
             }
             let mut area: RECT = std::mem::zeroed();
@@ -213,10 +213,7 @@ impl Guide for WinGuide {
             let Some(window) = self.target_window(place) else {
                 continue;
             };
-            let attempt = Instant::now();
             if let Ok(Some(rect)) = self.search(window, names) {
-                let ms = u64::try_from(attempt.elapsed().as_millis()).unwrap_or(u64::MAX);
-                self.signals.search_ms.store(ms.max(1), Ordering::Relaxed);
                 self.make_room(&rect);
                 return overlay::point_at(rect, &self.signals, &done);
             }
