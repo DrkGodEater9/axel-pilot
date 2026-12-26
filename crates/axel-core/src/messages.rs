@@ -27,3 +27,29 @@ pub fn searching(query: &str) -> String {
 pub fn point_at(name: &str) -> String {
     format!("Voy a señalar {name}. Haga clic en la ventana donde está.")
 }
+
+pub const PRESS_START: &str = "Haga clic en el botón Inicio, el que está brillando.";
+
+pub fn now_click(name: &str) -> String {
+    format!("Muy bien. Ahora busco {name}.")
+}
+
+pub fn type_name(name: &str) -> String {
+    format!("No veo {name} ahí. Escriba {name} con el teclado y yo se lo señalo.")
+}
+
+pub fn is_open(name: &str) -> String {
+    format!("Muy bien, {name} ya está abierto.")
+}
+
+pub fn already_open(name: &str) -> String {
+    format!("{name} ya está abierto. Lo encuentra en la barra de abajo.")
+}
+
+pub fn did_not_open(name: &str) -> String {
+    format!("Todavía no veo {name} abierto. Pídamelo otra vez y lo intentamos.")
+}
+
+pub fn blank_page(button: &str) -> String {
+    format!("Para empezar, haga clic en {button}.")
+}

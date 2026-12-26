@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use axel_core::catalog;
 use axel_core::ports::{Guide, GuideOutcome, Place};
 use axel_core::text::score;
 use uiautomation::types::{ControlType, Handle, TreeScope, UIProperty};
@@ -17,9 +18,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use crate::signals::Signals;
-use crate::{overlay, wide};
-
-const SEARCH_TIMEOUT: Duration = Duration::from_secs(10);
+use crate::{overlay, running, wide};
 
 pub struct WinGuide {
     automation: UIAutomation,
@@ -121,6 +120,19 @@ impl WinGuide {
         }
     }
 
+    /// Whether what the highlighted button would do has already happened.
+    fn already_done(names: &[String], place: Place) -> impl Fn() -> bool {
+        let start = place == Place::Taskbar && names.iter().any(|n| n == "Inicio");
+        let app = (place == Place::Window)
+            .then(|| names.first().and_then(|n| catalog::find(n)))
+            .flatten()
+            .filter(|app| !running::is_on_screen(app.target, app.name));
+        move || {
+            (start && running::start_menu_open())
+                || app.is_some_and(|a| running::is_on_screen(a.target, a.name))
+        }
+    }
+
     /// Screen rectangle of the best match inside `window`.
     fn search(&self, window: HWND, names: &[String]) -> uiautomation::Result<Option<RECT>> {
         let root = self
@@ -183,16 +195,20 @@ impl WinGuide {
 }
 
 impl Guide for WinGuide {
-    fn point_and_wait(&mut self, names: &[String], place: Place) -> GuideOutcome {
+    fn point_and_wait(&mut self, names: &[String], place: Place, search: Duration) -> GuideOutcome {
+        let done = Self::already_done(names, place);
         // The window may still be opening, so keep looking for a while.
         let started = Instant::now();
         // A short first pause lets the last click take effect.
         let mut pause = Duration::from_millis(100);
-        while started.elapsed() < SEARCH_TIMEOUT {
+        while started.elapsed() < search {
             if self.signals.cancelled() || overlay::key_down(VK_ESCAPE) {
                 return GuideOutcome::Cancelled;
             }
             sleep(pause);
+            if done() {
+                return GuideOutcome::Clicked;
+            }
             pause = Duration::from_millis(400);
             let Some(window) = self.target_window(place) else {
                 continue;
@@ -202,7 +218,7 @@ impl Guide for WinGuide {
                 let ms = u64::try_from(attempt.elapsed().as_millis()).unwrap_or(u64::MAX);
                 self.signals.search_ms.store(ms.max(1), Ordering::Relaxed);
                 self.make_room(&rect);
-                return overlay::point_at(rect, &self.signals);
+                return overlay::point_at(rect, &self.signals, &done);
             }
         }
         GuideOutcome::NotFound

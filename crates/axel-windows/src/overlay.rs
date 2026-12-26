@@ -72,7 +72,7 @@ pub(crate) fn key_down(key: u16) -> bool {
 }
 
 /// Shows the frame until the person clicks inside `target`, presses Esc or time runs out.
-pub(crate) fn point_at(target: RECT, signals: &Signals) -> GuideOutcome {
+pub(crate) fn point_at(target: RECT, signals: &Signals, done: &dyn Fn() -> bool) -> GuideOutcome {
     let class = wide("AxelNeon");
     // SAFETY: `class` outlives every use; the window is created, pumped and
     // destroyed on this thread.
@@ -114,6 +114,7 @@ pub(crate) fn point_at(target: RECT, signals: &Signals) -> GuideOutcome {
         let started = Instant::now();
         let mut outcome = GuideOutcome::TimedOut;
         let mut shown = 255;
+        let mut checked = Instant::now();
         while started.elapsed() < WAIT {
             let mut message: MSG = std::mem::zeroed();
             while PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
@@ -143,6 +144,14 @@ pub(crate) fn point_at(target: RECT, signals: &Signals) -> GuideOutcome {
                 break;
             }
             was_down = down;
+            // Not on every frame: asking Windows about programs costs a little.
+            if checked.elapsed() >= Duration::from_millis(300) {
+                checked = Instant::now();
+                if done() {
+                    outcome = GuideOutcome::Clicked;
+                    break;
+                }
+            }
             sleep(Duration::from_millis(20));
         }
         DestroyWindow(window);
