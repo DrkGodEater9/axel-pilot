@@ -42,8 +42,9 @@ pub(crate) fn present(window: HWND, canvas: &Canvas) {
             let source = canvas.pixmap.data();
             let target = std::slice::from_raw_parts_mut(bits.cast::<u8>(), source.len());
             // Windows wants blue first.
-            for (to, from) in target.chunks_exact_mut(4).zip(source.chunks_exact(4)) {
-                to.copy_from_slice(&[from[2], from[1], from[0], from[3]]);
+            let pixels = target.as_chunks_mut::<4>().0.iter_mut();
+            for (to, from) in pixels.zip(source.as_chunks::<4>().0) {
+                *to = [from[2], from[1], from[0], from[3]];
             }
             let previous = SelectObject(memory, bitmap);
             let size = SIZE {
