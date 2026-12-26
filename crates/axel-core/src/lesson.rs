@@ -3,7 +3,7 @@
 use crate::command::direct;
 use serde::Deserialize;
 
-use crate::catalog::{self, App};
+use crate::catalog;
 use crate::ports::Place;
 use crate::text::normalize;
 
@@ -95,34 +95,6 @@ impl Lesson {
     pub fn matches(&self, phrase: &str) -> bool {
         let phrase = essence(phrase);
         self.phrases.iter().any(|p| essence(p) == phrase)
-    }
-
-    /// Lesson that teaches how to open any catalog program from the Start menu.
-    pub fn open_app(app: &App) -> Self {
-        let click = |say: String, names: &[&str], place| Step {
-            say,
-            open: None,
-            click: names.iter().map(|&n| n.to_owned()).collect(),
-            place,
-        };
-        Lesson {
-            phrases: Vec::new(),
-            steps: vec![
-                click(
-                    "Haga clic en el botón Inicio, el que está brillando.".into(),
-                    &["Inicio", "Start"],
-                    Place::Taskbar,
-                ),
-                click(
-                    format!(
-                        "Ahora haga clic en {}. Si no lo ve, escriba su nombre.",
-                        app.name
-                    ),
-                    &[app.name],
-                    Place::Window,
-                ),
-            ],
-        }
     }
 }
 

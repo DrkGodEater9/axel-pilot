@@ -1,10 +1,13 @@
 use std::ptr::null;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 
+use axel_core::catalog::App;
 use axel_core::ports::Desktop;
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-use crate::wide;
+use crate::{running, wide};
 
 pub struct WinDesktop;
 
@@ -25,5 +28,18 @@ impl Desktop for WinDesktop {
         };
         // Documented contract: values above 32 mean success.
         code as usize > 32
+    }
+
+    fn wait_open(&mut self, app: &App, patience: Duration) -> bool {
+        let started = Instant::now();
+        loop {
+            if running::is_on_screen(app.target, app.name) {
+                return true;
+            }
+            if started.elapsed() >= patience {
+                return false;
+            }
+            sleep(Duration::from_millis(500));
+        }
     }
 }

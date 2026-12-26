@@ -1,10 +1,20 @@
 //! Decides what to do with each sentence.
 
+use std::time::Duration;
+
 use crate::catalog::App;
 use crate::command::{self, Command};
 use crate::lesson::{self, Lesson};
 use crate::messages as msg;
 use crate::ports::{Desktop, Guide, GuideOutcome, Place, Speaker};
+
+const SEARCH: Duration = Duration::from_secs(10);
+/// A first look in the Start menu, before asking the person to type the name.
+const GLANCE: Duration = Duration::from_secs(4);
+/// Enough for a slow typist.
+const TYPING: Duration = Duration::from_secs(40);
+/// Office takes long to start on old disks.
+const STARTING: Duration = Duration::from_secs(30);
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Flow {
@@ -51,7 +61,7 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
     pub fn handle(&mut self, input: &str) -> Flow {
         match command::parse(input) {
             Command::Open(app) => self.open(app),
-            Command::Teach(app) => self.run(&Lesson::open_app(app)),
+            Command::Teach(app) => self.teach(app),
             Command::Search(query) => {
                 self.say(&msg::searching(&query));
                 if !self.desktop.open(&command::search_url(&query)) {
@@ -92,6 +102,56 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
         }
     }
 
+    /// Teaches to open a program, checking on screen how each step went.
+    fn teach(&mut self, app: &App) {
+        let name = [app.name.to_owned()];
+        if self.desktop.wait_open(app, Duration::ZERO) {
+            self.say(&msg::already_open(app.name));
+            self.click_within(&name, Place::Taskbar, SEARCH);
+            return;
+        }
+
+        self.say(msg::PRESS_START);
+        let start = ["Inicio".to_owned(), "Start".to_owned()];
+        if !self.click(&start, Place::Taskbar) {
+            return;
+        }
+
+        self.say(&msg::now_click(app.name));
+        let mut outcome = self.guide.point_and_wait(&name, Place::Window, GLANCE);
+        if outcome == GuideOutcome::NotFound {
+            self.say(&msg::type_name(app.name));
+            outcome = self.guide.point_and_wait(&name, Place::Window, TYPING);
+        }
+        if outcome == GuideOutcome::Cancelled {
+            self.say(msg::CANCELLED);
+            return;
+        }
+        // What counts is the program on screen, however the person got there.
+        let patience = if outcome == GuideOutcome::Clicked {
+            STARTING
+        } else {
+            Duration::ZERO
+        };
+        if !self.desktop.wait_open(app, patience) {
+            self.say(&msg::did_not_open(app.name));
+            return;
+        }
+        self.say(&msg::is_open(app.name));
+        if let Some(blank) = blank_document(app.id) {
+            self.offer(blank);
+        }
+    }
+
+    /// An extra step that is simply skipped when the screen does not show it.
+    fn offer(&mut self, names: [&str; 2]) {
+        self.say(&msg::blank_page(names[0]));
+        let names = names.map(str::to_owned);
+        if self.guide.point_and_wait(&names, Place::Window, SEARCH) == GuideOutcome::Clicked {
+            self.say(msg::WELL_DONE);
+        }
+    }
+
     fn lesson(&mut self, phrase: &str) {
         match self.find_lesson(phrase) {
             Some(index) => {
@@ -125,7 +185,11 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
     }
 
     fn click(&mut self, names: &[String], place: Place) -> bool {
-        let problem = match self.guide.point_and_wait(names, place) {
+        self.click_within(names, place, SEARCH)
+    }
+
+    fn click_within(&mut self, names: &[String], place: Place, search: Duration) -> bool {
+        let problem = match self.guide.point_and_wait(names, place, search) {
             GuideOutcome::Clicked => return true,
             GuideOutcome::Cancelled => msg::CANCELLED,
             GuideOutcome::TimedOut => msg::TIMED_OUT,
@@ -133,6 +197,16 @@ impl<D: Desktop, G: Guide, S: Speaker> Assistant<D, G, S> {
         };
         self.say(problem);
         false
+    }
+}
+
+/// Button that opens an empty file on the Office start screen.
+fn blank_document(app: &str) -> Option<[&'static str; 2]> {
+    match app {
+        "word" => Some(["Documento en blanco", "Blank document"]),
+        "excel" => Some(["Libro en blanco", "Blank workbook"]),
+        "powerpoint" => Some(["Presentación en blanco", "Blank Presentation"]),
+        _ => None,
     }
 }
 
@@ -146,22 +220,38 @@ mod tests {
     use super::*;
 
     #[derive(Default)]
-    struct FakeDesktop(Vec<String>);
+    struct FakeDesktop {
+        opened: Vec<String>,
+        /// Answers of `wait_open`, in order; `true` once they run out.
+        on_screen: Vec<bool>,
+    }
     impl Desktop for FakeDesktop {
         fn open(&mut self, target: &str) -> bool {
-            self.0.push(target.to_owned());
+            self.opened.push(target.to_owned());
             true
+        }
+        fn wait_open(&mut self, _: &App, _: Duration) -> bool {
+            if self.on_screen.is_empty() {
+                true
+            } else {
+                self.on_screen.remove(0)
+            }
         }
     }
 
     struct FakeGuide {
-        outcome: GuideOutcome,
+        /// Used in order; the last one repeats.
+        outcomes: Vec<GuideOutcome>,
         asked: Vec<Place>,
     }
     impl Guide for FakeGuide {
-        fn point_and_wait(&mut self, _: &[String], place: Place) -> GuideOutcome {
+        fn point_and_wait(&mut self, _: &[String], place: Place, _: Duration) -> GuideOutcome {
             self.asked.push(place);
-            self.outcome
+            if self.outcomes.len() > 1 {
+                self.outcomes.remove(0)
+            } else {
+                self.outcomes[0]
+            }
         }
     }
 
@@ -175,7 +265,7 @@ mod tests {
 
     fn assistant(outcome: GuideOutcome) -> Assistant<FakeDesktop, FakeGuide, FakeSpeaker> {
         let guide = FakeGuide {
-            outcome,
+            outcomes: vec![outcome],
             asked: Vec::new(),
         };
         Assistant::new(FakeDesktop::default(), guide, FakeSpeaker::default())
@@ -185,17 +275,44 @@ mod tests {
     fn open_goes_straight_to_the_desktop() {
         let mut a = assistant(GuideOutcome::Clicked);
         a.handle("abre word");
-        assert_eq!(a.desktop.0, ["winword"]);
+        assert_eq!(a.desktop.opened, ["winword"]);
         assert!(a.guide.asked.is_empty());
     }
 
     #[test]
-    fn teaching_points_at_start_and_then_the_app() {
+    fn teaching_checks_that_the_program_really_opened() {
         let mut a = assistant(GuideOutcome::Clicked);
+        a.desktop.on_screen = vec![false, true];
         a.handle("quiero abrir word");
-        assert!(a.desktop.0.is_empty());
-        assert_eq!(a.guide.asked, [Place::Taskbar, Place::Window]);
-        assert_eq!(a.speaker.0.last().map(String::as_str), Some(msg::WELL_DONE));
+        assert!(a.desktop.opened.is_empty());
+        // Start, Word, and the blank document.
+        assert_eq!(
+            a.guide.asked,
+            [Place::Taskbar, Place::Window, Place::Window]
+        );
+        assert!(a.speaker.0.contains(&msg::is_open("Word")));
+    }
+
+    #[test]
+    fn teaching_asks_to_type_when_the_start_menu_does_not_show_it() {
+        let mut a = assistant(GuideOutcome::Clicked);
+        a.desktop.on_screen = vec![false, true];
+        a.guide.outcomes = vec![
+            GuideOutcome::Clicked,
+            GuideOutcome::NotFound,
+            GuideOutcome::Clicked,
+        ];
+        a.handle("quiero abrir paint");
+        assert!(a.speaker.0.contains(&msg::type_name("Paint")));
+        assert_eq!(a.speaker.0.last(), Some(&msg::is_open("Paint")));
+    }
+
+    #[test]
+    fn teaching_admits_when_the_program_did_not_open() {
+        let mut a = assistant(GuideOutcome::Clicked);
+        a.desktop.on_screen = vec![false, false];
+        a.handle("quiero abrir paint");
+        assert_eq!(a.speaker.0.last(), Some(&msg::did_not_open("Paint")));
     }
 
     #[test]

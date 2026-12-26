@@ -5,6 +5,7 @@ mod app;
 mod finder;
 mod launcher;
 mod overlay;
+mod running;
 mod signals;
 mod speaker;
 mod voice;

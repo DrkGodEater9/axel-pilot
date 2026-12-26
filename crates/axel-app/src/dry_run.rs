@@ -1,5 +1,8 @@
 //! Stand-ins that only print, to try the conversation on other systems.
 
+use std::time::Duration;
+
+use axel_core::catalog::App;
 use axel_core::ports::{Desktop, Guide, GuideOutcome, Place, Speaker};
 
 pub struct DryRun;
@@ -9,10 +12,14 @@ impl Desktop for DryRun {
         println!("[abriría {target}]");
         true
     }
+
+    fn wait_open(&mut self, _: &App, _: Duration) -> bool {
+        false
+    }
 }
 
 impl Guide for DryRun {
-    fn point_and_wait(&mut self, names: &[String], place: Place) -> GuideOutcome {
+    fn point_and_wait(&mut self, names: &[String], place: Place, _: Duration) -> GuideOutcome {
         println!("[señalaría {names:?} en {place:?}]");
         GuideOutcome::Clicked
     }
