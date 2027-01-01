@@ -35,7 +35,7 @@ The installer is not signed, so Windows may show "Windows protegió su PC". Pres
 
 To remove it, use **Configuración > Aplicaciones** in Windows.
 
-A window opens in the middle of the screen, says hello and starts listening. After the first command it becomes a ball in the top right corner, with a speech bubble for each answer. Under the ball, a label shows that the microphone is on and a **Cerrar** button closes Axel. Click the ball to get the window back.
+A window opens in the middle of the screen, says hello and waits for its name or the **Hablar** button. After the first command it becomes a ball in the top right corner, with a speech bubble for each answer. Under the ball are the **Hablar** button and a **Cerrar** button that closes Axel. Click the ball to get the window back.
 
 ## What you can say
 
@@ -117,7 +117,7 @@ On Linux or macOS, `cargo run -p axel-app` starts a text rehearsal that only pri
 | --- | --- |
 | `Sin voz (falta la carpeta del modelo de voz)` | Keep the `model` folder next to the program. When building, run `setup.ps1` |
 | `Sin voz (no hay micrófono)` | Connect a microphone and reopen Axel, or type in the box |
-| Axel does not react to your voice | Check that Windows lets desktop apps use the microphone |
+| Axel does not react to your voice | Say "Axel" or press **Hablar**. Check that Windows lets desktop apps use the microphone |
 | `No encontré ese botón en la pantalla.` | Open the program, keep its window in front and ask again |
 | `Para eso necesito la inteligencia artificial` | [Connect an AI](#connect-an-ai) |
 | `No pude hablar con la inteligencia artificial` | Check the internet, then open **IA** and press **Probar y guardar** to see the reason |
