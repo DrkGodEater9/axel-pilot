@@ -110,7 +110,7 @@ fn listen(sender: Sender<Message>, ui: Arc<Ui>, signals: Arc<Signals>) {
             ui.show_status("Le escucho");
             ui.set_listening(true);
         };
-        let result = voice::listen(Path::new("model"), &signals, ready, &heard);
+        let result = voice::listen(Path::new("model"), &signals, ready, heard);
         if let Err(error) = result {
             if worked || !reported {
                 ui.set_listening(false);
