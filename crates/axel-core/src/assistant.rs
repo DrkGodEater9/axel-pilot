@@ -9,6 +9,7 @@ use crate::history::History;
 use crate::lesson::{self, Lesson};
 use crate::messages as msg;
 use crate::ports::{Desktop, Guide, GuideOutcome, Model, Place, Screen, Speaker};
+use crate::text::normalize;
 
 const SEARCH: Duration = Duration::from_secs(10);
 /// Finding the program in the Start menu takes a slow reader a while.
@@ -80,6 +81,10 @@ impl<D: Desktop, G: Guide + Screen, S: Speaker, M: Model> Assistant<D, G, S, M> 
             Command::Teach(app) => self.teach(&app),
             Command::Missing(name) => self.missing(input, &name),
             Command::Search(query) => self.search(&query),
+            // A question such as "dónde queda Bogotá" is not about a button.
+            Command::Show(_) if self.model.ready() && normalize(input).contains("donde") => {
+                self.think(input)
+            }
             Command::Show(name) => {
                 self.say(&msg::point_at(&name));
                 self.click(&[name], Place::Window);
@@ -191,9 +196,14 @@ impl<D: Desktop, G: Guide + Screen, S: Speaker, M: Model> Assistant<D, G, S, M> 
         for _ in 0..MOST_STEPS {
             let buttons = self.guide.visible_buttons();
             let system = brain::instructions(self.catalog.names(), &buttons);
-            let reply = match self.model.complete(&system, &turns) {
+            let reply = self.model.complete(&system, &turns);
+            // Asked to stop while waiting: nothing of the answer is done.
+            if self.guide.cancelled() {
+                return self.say(msg::CANCELLED);
+            }
+            let reply = match reply {
                 Ok(reply) => reply,
-                Err(_) => return self.say(msg::AI_FAILED),
+                Err(reason) => return self.say(&msg::ai_failed(&reason)),
             };
             match brain::read(&reply) {
                 Action::Open { app } | Action::Teach { app }
@@ -241,6 +251,9 @@ impl<D: Desktop, G: Guide + Screen, S: Speaker, M: Model> Assistant<D, G, S, M> 
     /// Runs the steps in order and stops at the first one that does not work out.
     fn run(&mut self, lesson: &Lesson) {
         for step in &lesson.steps {
+            if self.guide.cancelled() {
+                return self.say(msg::CANCELLED);
+            }
             self.say(&step.say);
             let open = step.open.as_deref().and_then(|id| self.catalog.by_id(id));
             if let Some(app) = open.cloned() {
@@ -280,7 +293,7 @@ fn blank_document(app: &str) -> Option<[&'static str; 2]> {
 
 /// Requests that only a language model could answer.
 fn needs_ai(input: &str) -> bool {
-    crate::text::normalize(input).contains("formula")
+    normalize(input).contains("formula")
 }
 
 #[cfg(test)]
@@ -315,6 +328,7 @@ mod tests {
         /// Used in order; the last one repeats.
         outcomes: Vec<GuideOutcome>,
         asked: Vec<Place>,
+        stopped: bool,
     }
     impl Guide for FakeGuide {
         fn point_and_wait(&mut self, _: &[String], place: Place, _: Duration) -> GuideOutcome {
@@ -330,6 +344,10 @@ mod tests {
     impl Screen for FakeGuide {
         fn visible_buttons(&mut self) -> Vec<String> {
             vec!["Insertar".into()]
+        }
+
+        fn cancelled(&self) -> bool {
+            self.stopped
         }
     }
 
@@ -353,6 +371,24 @@ mod tests {
         }
     }
 
+    #[test]
+    fn where_is_goes_to_the_model_when_there_is_one() {
+        let mut a = assistant(GuideOutcome::Clicked);
+        a.model.replies = vec![r#"{"action":"answer","text":"En Colombia."}"#];
+        a.handle("dónde queda Bogotá");
+        assert_eq!(a.speaker.0.last().map(String::as_str), Some("En Colombia."));
+        assert!(a.guide.asked.is_empty());
+    }
+
+    #[test]
+    fn stop_while_thinking_does_nothing_of_the_answer() {
+        let mut a = assistant(GuideOutcome::Clicked);
+        a.model.replies = vec![r#"{"action":"answer","text":"Esto no se dice."}"#];
+        a.guide.stopped = true;
+        a.handle("necesito un favor especial");
+        assert_eq!(a.speaker.0.last().map(String::as_str), Some(msg::CANCELLED));
+    }
+
     #[derive(Default)]
     struct FakeSpeaker(Vec<String>);
     impl Speaker for FakeSpeaker {
@@ -367,6 +403,7 @@ mod tests {
         let guide = FakeGuide {
             outcomes: vec![outcome],
             asked: Vec::new(),
+            stopped: false,
         };
         Assistant::new(
             FakeDesktop::default(),
@@ -498,6 +535,9 @@ mod tests {
         a.model.replies.clear();
         a.model.asked.push(String::new());
         a.handle("cuál es la capital de Perú");
-        assert_eq!(a.speaker.0.last().map(String::as_str), Some(msg::AI_FAILED));
+        assert_eq!(
+            a.speaker.0.last().map(String::as_str),
+            Some(msg::ai_failed("sin red").as_str())
+        );
     }
 }

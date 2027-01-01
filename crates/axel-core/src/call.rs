@@ -4,7 +4,7 @@
 use crate::text::normalize;
 
 /// The name and the ways speech recognition writes it.
-const NAMES: &[&str] = &["axel", "aksel", "acsel", "axl", "axe"];
+pub(crate) const NAMES: &[&str] = &["axel", "aksel", "acsel", "axl"];
 const GREETINGS: &[&str] = &["hola", "oye", "oiga", "ey", "hey"];
 
 fn plain(word: &str) -> String {

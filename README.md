@@ -78,7 +78,7 @@ Recommended, and asked for on the first start. It costs whatever your AI service
 
 Better hearing needs a service with speech recognition, such as Groq or OpenAI. With the others Axel keeps using the recognizer on the PC.
 
-To talk to Axel say his name ("Axel, abre Word") or press **Hablar**, so the television does not set him off. You can do it while he is speaking: he stops once he understands you. "Pare" works without the name.
+To talk to Axel say his name ("Axel, abre Word") or press **Hablar**, so the television does not set him off. You can do it while he is speaking: he stops once he understands you. "Pare", "cállese" or "silencio" work without the name.
 
 The AI can open an installed program, search the web, answer, or highlight one button at a time for you to click. It cannot click, type or run anything by itself.
 
@@ -116,7 +116,7 @@ On Linux or macOS, `cargo run -p axel-app` starts a text rehearsal that only pri
 | What you see | What to do |
 | --- | --- |
 | `Sin voz (falta la carpeta del modelo de voz)` | Keep the `model` folder next to the program. When building, run `setup.ps1` |
-| `Sin voz (no hay micrófono)` | Connect a microphone and reopen Axel, or type in the box |
+| `Sin voz (no hay micrófono)` | Connect a microphone (Axel finds it within a few seconds), or type in the box |
 | Axel does not react to your voice | Say "Axel" or press **Hablar**. Check that Windows lets desktop apps use the microphone |
 | `No encontré ese botón en la pantalla.` | Open the program, keep its window in front and ask again |
 | `Para eso necesito la inteligencia artificial` | [Connect an AI](#connect-an-ai) |

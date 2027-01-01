@@ -3,6 +3,8 @@
 
 use serde::Deserialize;
 
+use crate::messages;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Who {
     Person,
@@ -70,13 +72,22 @@ Botones visibles ahora: {}.",
 
 /// The first JSON object in the reply. A reply without one is a plain answer.
 pub fn read(reply: &str) -> Action {
+    // Some models write their reasoning first.
+    let reply = reply.rsplit("</think>").next().unwrap_or(reply);
     let json = reply
         .find('{')
         .zip(reply.rfind('}'))
         .and_then(|(start, end)| reply.get(start..=end));
     json.and_then(|json| serde_json::from_str(json).ok())
-        .unwrap_or_else(|| Action::Answer {
-            text: reply.trim().to_owned(),
+        .unwrap_or_else(|| {
+            let text = reply.trim();
+            // A broken or unknown action must not be read aloud.
+            let text = if text.starts_with(['{', '`']) || text.contains("\"action\"") {
+                messages::UNCLEAR
+            } else {
+                text
+            };
+            Action::Answer { text: text.into() }
         })
 }
 
@@ -96,9 +107,13 @@ mod tests {
     }
 
     #[test]
-    fn anything_else_is_just_said() {
-        for reply in ["Claro que sí.", "{\"action\":\"format_disk\"}"] {
-            assert_eq!(read(reply), Action::Answer { text: reply.into() });
-        }
+    fn plain_text_is_said_but_broken_actions_are_not() {
+        let said = |text: &str| Action::Answer { text: text.into() };
+        assert_eq!(read("Claro que sí."), said("Claro que sí."));
+        assert_eq!(read("<think>a {x}</think>Listo."), said("Listo."));
+        assert_eq!(
+            read("{\"action\":\"format_disk\"}"),
+            said(messages::UNCLEAR)
+        );
     }
 }

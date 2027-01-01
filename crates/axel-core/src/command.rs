@@ -112,6 +112,10 @@ pub fn is_stop(input: &str) -> bool {
             | "detengase"
             | "alto"
             | "ya no"
+            | "basta"
+            | "silencio"
+            | "callese"
+            | "callate"
     )
 }
 

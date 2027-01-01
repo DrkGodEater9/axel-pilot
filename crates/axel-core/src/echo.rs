@@ -2,6 +2,7 @@
 
 use std::time::{Duration, Instant};
 
+use crate::call::NAMES;
 use crate::text::normalize;
 
 #[derive(Default)]
@@ -39,16 +40,23 @@ impl Echo {
     /// through, so only long matches count and short orders are never dropped.
     pub fn is_own_voice(&self, heard: &str, cancelled: bool, now: Instant) -> bool {
         let heard = words(heard);
-        let (least, share) = if cancelled { (4, 0.8) } else { (2, 0.6) };
-        if heard.len() < least {
-            return false;
-        }
         let said: String = self
             .said
             .iter()
             .filter(|(last, _)| *last > now)
             .map(|(_, text)| format!(" {text} "))
             .collect();
+        // His own name coming back would pass for the person calling him.
+        if heard.len() >= 2
+            && heard.iter().any(|w| NAMES.contains(&w.as_str()))
+            && said.contains(&format!(" {} ", heard.join(" ")))
+        {
+            return true;
+        }
+        let (least, share) = if cancelled { (4, 0.8) } else { (2, 0.6) };
+        if heard.len() < least {
+            return false;
+        }
         let pairs = heard.len() - 1;
         let found = heard
             .windows(2)
@@ -61,6 +69,16 @@ impl Echo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hearing_itself_say_its_name_is_not_a_call() {
+        let now = Instant::now();
+        let mut echo = Echo::default();
+        echo.saying("Hola, soy Axel.", true, now);
+        assert!(echo.is_own_voice("soy Axel", true, now));
+        assert!(!echo.is_own_voice("Axel", true, now));
+        assert!(!echo.is_own_voice("Axel abre Word", true, now));
+    }
 
     #[test]
     fn its_own_sentence_is_dropped_but_not_the_persons() {

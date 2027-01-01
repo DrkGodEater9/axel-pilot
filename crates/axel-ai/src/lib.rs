@@ -1,5 +1,6 @@
 //! HTTP side of the AI: the two request formats almost every service speaks.
 
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use axel_core::brain::{Turn, Who};
@@ -9,18 +10,26 @@ use axel_core::settings::{Api, Settings};
 use serde_json::{json, Value};
 
 const PATIENCE: Duration = Duration::from_secs(45);
+/// A sentence is short; past this the PC understands it by itself.
+const HEARING_PATIENCE: Duration = Duration::from_secs(12);
 const LONGEST_REPLY: u32 = 1024;
 
+/// Shared, so a connection is reused instead of opened for every sentence.
 fn agent() -> ureq::Agent {
-    let config = ureq::Agent::config_builder().timeout_global(Some(PATIENCE));
-    #[cfg(windows)]
-    let config = config.tls_config(
-        ureq::tls::TlsConfig::builder()
-            .provider(ureq::tls::TlsProvider::NativeTls)
-            .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-            .build(),
-    );
-    config.build().new_agent()
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT
+        .get_or_init(|| {
+            let config = ureq::Agent::config_builder().timeout_global(Some(PATIENCE));
+            #[cfg(windows)]
+            let config = config.tls_config(
+                ureq::tls::TlsConfig::builder()
+                    .provider(ureq::tls::TlsProvider::NativeTls)
+                    .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                    .build(),
+            );
+            config.build().new_agent()
+        })
+        .clone()
 }
 
 pub struct Client {
@@ -94,10 +103,15 @@ pub fn transcribe(settings: &Settings, wav: &[u8]) -> Result<Option<String>, Str
         "{}/audio/transcriptions",
         settings.url.trim_end_matches('/')
     );
-    let mut request = agent().post(&url).header(
-        "content-type",
-        &format!("multipart/form-data; boundary={EDGE}"),
-    );
+    let mut request = agent()
+        .post(&url)
+        .config()
+        .timeout_global(Some(HEARING_PATIENCE))
+        .build()
+        .header(
+            "content-type",
+            &format!("multipart/form-data; boundary={EDGE}"),
+        );
     for (name, value) in headers(settings) {
         request = request.header(name, &value);
     }

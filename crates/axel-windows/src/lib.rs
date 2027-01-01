@@ -6,6 +6,7 @@ mod app;
 mod apps;
 mod clipboard;
 mod finder;
+mod instance;
 mod launcher;
 mod overlay;
 mod running;
