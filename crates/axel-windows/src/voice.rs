@@ -98,8 +98,16 @@ pub(crate) fn listen(
     ready();
 
     let mut sentences = Sentences::new(rate);
-    // A microphone that is unplugged simply goes quiet.
-    while let Ok(chunk) = receiver.recv_timeout(SILENT) {
+    // An unplugged microphone simply goes quiet. The canceller is left to
+    // report its own errors: it may pause while there is nothing to cancel.
+    let next = || {
+        if cancelled {
+            receiver.recv().ok()
+        } else {
+            receiver.recv_timeout(SILENT).ok()
+        }
+    };
+    while let Some(chunk) = next() {
         let settings = signals.voice_settings();
         // In button mode nothing is processed, let alone sent, until pressed.
         if settings.button_only && !signals.attending() && !sentences.mid_sentence() {
