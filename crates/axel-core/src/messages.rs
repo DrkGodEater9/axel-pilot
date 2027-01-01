@@ -1,8 +1,9 @@
 //! Everything the assistant says, in one place so it can be translated or softened.
 
-pub const GREETING: &str = "Hola, soy Axel. Diga qué necesita, o escriba ayuda.";
+pub const GREETING: &str = "Hola, soy Axel. Para hablarme, diga mi nombre o toque Hablar.";
 pub const HELP: &str = "Puede decir: abre Word, quiero abrir Word, busca recetas, señala Archivo, enséñame a guardar un documento, repite, o salir.";
 pub const UNKNOWN: &str = "Todavía no sé hacer eso. Escriba ayuda para ver ejemplos.";
+pub const YES: &str = "Dígame.";
 pub const NEEDS_AI: &str =
     "Para eso necesito la inteligencia artificial. Pida que le pongan la clave con el botón IA.";
 pub const THINKING: &str = "Un momento, lo estoy pensando.";

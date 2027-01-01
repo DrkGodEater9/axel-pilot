@@ -90,6 +90,10 @@ pub(crate) fn listen(
     let mut sentences = Sentences::new(rate);
     for chunk in receiver {
         let settings = signals.voice_settings();
+        // In button mode nothing is processed, let alone sent, until pressed.
+        if settings.button_only && !signals.attending() && !sentences.mid_sentence() {
+            continue;
+        }
         if settings.has_cloud_voice() {
             let Some(clip) = sentences.push(chunk) else {
                 continue;

@@ -29,6 +29,8 @@ pub enum Screen {
 pub enum Effect {
     None,
     Close,
+    /// The person wants to speak without saying the name.
+    Talk,
     Submit(String),
     OpenSettings,
     OpenHistory,
@@ -122,6 +124,7 @@ impl State {
                 screens::card_close(),
                 screens::card_history(),
                 screens::card_settings(),
+                screens::card_talk(),
             ]
             .iter()
             .any(|a| a.contains(x, y)),
@@ -133,6 +136,7 @@ impl State {
         let on = |area: crate::canvas::Area| area.contains(x, y);
         match self.screen {
             Screen::Home if on(screens::card_close()) => return Effect::Close,
+            Screen::Home if on(screens::card_talk()) => return Effect::Talk,
             Screen::Home if on(screens::card_settings()) => return Effect::OpenSettings,
             Screen::Home if on(screens::card_history()) => return Effect::OpenHistory,
             Screen::Home => {}
@@ -179,6 +183,9 @@ impl State {
             self.other_model(true);
         } else if on(screens::keep_history()) {
             self.form.keep_history = !self.form.keep_history;
+        } else if on(screens::listen_mode()) {
+            self.form.button_only = !self.form.button_only;
+            self.status = "Pulse Probar y guardar para aplicarlo.".into();
         } else if on(screens::save()) {
             self.status = "Probando la conexión...".into();
             return Effect::Save(self.form.clone());

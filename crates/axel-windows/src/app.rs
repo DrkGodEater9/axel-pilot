@@ -9,9 +9,10 @@ use std::thread;
 
 use axel_ai::Client;
 use axel_core::assistant::{Assistant, Flow};
-use axel_core::catalog::Catalog;
-use axel_core::command::{self, Command};
+use axel_core::call;
+use axel_core::command;
 use axel_core::history::History;
+use axel_core::messages as msg;
 use axel_core::settings::Settings;
 
 use crate::finder::WinGuide;
@@ -67,32 +68,40 @@ fn listen(sender: Sender<Message>, ui: Arc<Ui>, signals: Arc<Signals>) {
         if signals.configuring.load(Ordering::Relaxed) || signals.is_own_voice(&text, cancelled) {
             return;
         }
-        // The person is talking: Axel stops to listen.
-        signals.hush.store(true, Ordering::Relaxed);
         if command::is_stop(&text) {
+            signals.hush.store(true, Ordering::Relaxed);
             signals.cancel.store(true, Ordering::Relaxed);
             return;
         }
-        // A new order replaces the step Axel was waiting on.
-        if signals.busy.load(Ordering::Relaxed) && is_order(&text) {
+        let named = call::for_axel(&text);
+        if named.is_none() && !signals.attending() {
+            // Shows that he hears, without reacting to the television.
+            ui.show_ignored(&text);
+            return;
+        }
+        // The person is talking to Axel: he stops to listen.
+        signals.hush.store(true, Ordering::Relaxed);
+        let request = named.unwrap_or_else(|| text.clone());
+        if request.is_empty() {
+            signals.attend();
+            ui.show_said(msg::YES);
+            return;
+        }
+        signals.stop_attending();
+        // A new request replaces the step Axel was waiting on.
+        if signals.busy.load(Ordering::Relaxed) {
             signals.cancel.store(true, Ordering::Relaxed);
         }
-        ui.show_heard(&text);
+        ui.show_heard(&request);
         // The assistant thread only ends when the program does.
-        let _ = sender.send(Message::Input(Input { text, spoken: true }));
+        let _ = sender.send(Message::Input(Input {
+            text: request,
+            spoken: true,
+        }));
     };
     if let Err(error) = voice::listen(Path::new("model"), &signals, ready, heard) {
         ui.show_status(&format!("Sin voz ({error}). Escriba abajo."));
     }
-}
-
-/// Clearly asking Axel to do something else, not just talk in the room.
-fn is_order(text: &str) -> bool {
-    text.to_lowercase().contains("axel")
-        || matches!(
-            command::parse(text, &Catalog::default()),
-            Command::Open(_) | Command::Teach(_) | Command::Search(_) | Command::Show(_)
-        )
 }
 
 /// The AI connection and where to write what is said.
@@ -142,22 +151,11 @@ fn assist(messages: Receiver<Message>, ui: Arc<Ui>, signals: Arc<Signals>) {
             }
             Message::Input(input) => input,
         };
-        let understood = assistant.understands(&input.text);
-        // Background talk and the television must not make Axel answer.
-        if input.spoken && !understood {
-            continue;
-        }
-        if understood {
-            ui.go_to_corner();
-        }
+        ui.go_to_corner();
         signals.cancel.store(false, Ordering::Relaxed);
         signals.interrupt.store(true, Ordering::Relaxed);
         signals.busy.store(true, Ordering::Relaxed);
-        let flow = if input.spoken {
-            assistant.overheard(&input.text)
-        } else {
-            assistant.handle(&input.text)
-        };
+        let flow = assistant.handle(&input.text);
         signals.busy.store(false, Ordering::Relaxed);
         if flow == Flow::Quit {
             // Dropping the assistant lets the goodbye be spoken first.

@@ -6,6 +6,7 @@
 pub mod assistant;
 pub mod audio;
 pub mod brain;
+pub mod call;
 pub mod catalog;
 pub mod command;
 pub mod echo;

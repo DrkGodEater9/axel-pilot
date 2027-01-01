@@ -78,13 +78,13 @@ Recommended, and asked for on the first start. It costs whatever your AI service
 
 Better hearing needs a service with speech recognition, such as Groq or OpenAI. With the others Axel keeps using the recognizer on the PC.
 
-Axel listens all the time. The AI decides whether a sentence was meant for him and ignores the rest. You can talk while Axel is talking: he stops as soon as he understands you.
+To talk to Axel say his name ("Axel, abre Word") or press **Hablar**, so the television does not set him off. You can do it while he is speaking: he stops once he understands you. "Pare" works without the name.
 
 The AI can open an installed program, search the web, answer, or highlight one button at a time for you to click. It cannot click, type or run anything by itself.
 
 ## Privacy
 
-- With a service that has speech recognition, every sentence the microphone picks up, the television included, is sent to it as audio and counts against your quota. Without one, speech is recognized on the PC and no audio leaves it. Audio is never saved.
+- With a service that has speech recognition, every sentence the microphone picks up, the television included, is sent to it as audio to look for the name, and counts against your quota. Choose **Oír: solo botón** in the **IA** screen to send nothing until **Hablar** is pressed. Without one, speech is recognized on the PC and no audio leaves it. Audio is never saved.
 - The AI service receives what you asked, the last few sentences of the conversation, the names of installed programs and the names of the buttons and menus on screen. Not document contents, lists or screenshots.
 - The key is encrypted with your Windows account and stored in `%APPDATA%\AxelPilot`.
 - **Historial** shows what was said, stored in the same folder. You can delete it, or turn it off in the **IA** screen.

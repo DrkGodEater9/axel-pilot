@@ -61,6 +61,14 @@ impl Ui {
         unsafe { PostMessageW(self.window as HWND, SAID, reading_ms, 0) };
     }
 
+    /// Talk without the name: only on the card, never popping up over work.
+    pub fn show_ignored(&self, text: &str) {
+        if !self.signals.compact.load(Ordering::Relaxed) {
+            let heard = format!("Escuché: {text} (diga «Axel»)");
+            self.update(|v| v.heard = heard);
+        }
+    }
+
     /// Always shows what was understood, so the person knows they were heard.
     pub fn show_heard(&self, text: &str) {
         let heard = format!("Escuché: {text}");
@@ -278,6 +286,7 @@ fn act(window: HWND, ui: &Arc<Ui>, change: impl FnOnce(&mut State) -> Effect) {
             return;
         },
         Effect::Submit(text) => submit(ui, text),
+        Effect::Talk => talk(ui),
         Effect::OpenSettings => {
             let saved = store::load();
             if let Ok(mut view) = ui.view.lock() {
@@ -296,6 +305,13 @@ fn act(window: HWND, ui: &Arc<Ui>, change: impl FnOnce(&mut State) -> Effect) {
     let configuring = ui.view.lock().is_ok_and(|v| v.screen != Screen::Home);
     ui.signals.configuring.store(configuring, Ordering::Relaxed);
     render(window, ui);
+}
+
+/// The "Hablar" button: stop talking and take the next sentence.
+fn talk(ui: &Ui) {
+    ui.signals.hush.store(true, Ordering::Relaxed);
+    ui.signals.attend();
+    ui.show_said("Le escucho, hable ahora.");
 }
 
 fn submit(ui: &Ui, text: String) {
@@ -406,6 +422,8 @@ unsafe extern "system" fn window_proc(
             if ui.signals.compact.load(Ordering::Relaxed) {
                 if screens::floating_close().contains(x, y) {
                     DestroyWindow(window);
+                } else if screens::floating_talk().contains(x, y) {
+                    talk(ui);
                 } else {
                     ui.signals.compact.store(false, Ordering::Relaxed);
                     render(window, ui);

@@ -25,6 +25,11 @@ impl Sentences {
         }
     }
 
+    /// Whether the person is in the middle of saying something.
+    pub fn mid_sentence(&self) -> bool {
+        !self.clip.is_empty()
+    }
+
     /// Returns a whole sentence once the person stops talking.
     pub fn push(&mut self, chunk: Vec<i16>) -> Option<Vec<i16>> {
         for samples in self.gate.push(chunk) {
