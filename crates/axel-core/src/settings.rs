@@ -55,6 +55,8 @@ pub struct Settings {
     /// The encrypted key, as text.
     pub sealed_key: String,
     pub keep_history: bool,
+    /// Nothing is listened to until the button is pressed.
+    pub button_only: bool,
 }
 
 impl Default for Settings {
@@ -67,6 +69,7 @@ impl Default for Settings {
             key: String::new(),
             sealed_key: String::new(),
             keep_history: true,
+            button_only: false,
         }
     }
 }

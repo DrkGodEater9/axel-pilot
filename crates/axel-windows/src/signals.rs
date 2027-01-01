@@ -2,10 +2,13 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use axel_core::echo::Echo;
 use axel_core::settings::Settings;
+
+/// How long after the button a sentence is taken without the name.
+const ATTENTION: Duration = Duration::from_secs(12);
 
 #[derive(Default)]
 pub struct Signals {
@@ -23,6 +26,7 @@ pub struct Signals {
     pub configuring: AtomicBool,
     echo: Mutex<Echo>,
     voice: Mutex<Settings>,
+    attention: Mutex<Option<Instant>>,
 }
 
 impl Signals {
@@ -47,6 +51,25 @@ impl Signals {
 
     pub fn voice_settings(&self) -> Settings {
         self.voice.lock().map(|v| v.clone()).unwrap_or_default()
+    }
+
+    /// The next sentence is for Axel.
+    pub fn attend(&self) {
+        if let Ok(mut until) = self.attention.lock() {
+            *until = Some(Instant::now() + ATTENTION);
+        }
+    }
+
+    pub fn attending(&self) -> bool {
+        self.attention
+            .lock()
+            .is_ok_and(|until| until.is_some_and(|end| end > Instant::now()))
+    }
+
+    pub fn stop_attending(&self) {
+        if let Ok(mut until) = self.attention.lock() {
+            *until = None;
+        }
     }
 
     pub fn cancelled(&self) -> bool {

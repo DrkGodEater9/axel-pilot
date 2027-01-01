@@ -57,7 +57,21 @@ pub fn model_next() -> Area {
 }
 
 pub fn keep_history() -> Area {
-    Area::new(48.0, 378.0, 344.0, 40.0)
+    Area::new(48.0, 378.0, 166.0, 40.0)
+}
+
+pub fn listen_mode() -> Area {
+    Area::new(224.0, 378.0, 168.0, 40.0)
+}
+
+/// The "Hablar" button on the card.
+pub fn card_talk() -> Area {
+    Area::new(120.0, 278.0, 200.0, 44.0)
+}
+
+/// The "Hablar" button under the ball.
+pub fn floating_talk() -> Area {
+    Area::new(372.0, 122.0, 92.0, 36.0)
 }
 
 pub fn save() -> Area {
@@ -215,11 +229,17 @@ pub fn settings(c: &mut Canvas, font: &Font, view: &SettingsView) {
     input(c, Field::Url, tail(&view.form.url, 40), "https://...");
 
     let history = if view.form.keep_history {
-        "Guardar historial: Sí"
+        "Historial: Sí"
     } else {
-        "Guardar historial: No"
+        "Historial: No"
     };
-    button(c, font, keep_history(), history, 16.0, INK);
+    button(c, font, keep_history(), history, 15.0, INK);
+    let mode = if view.form.button_only {
+        "Oír: solo botón"
+    } else {
+        "Oír: nombre o botón"
+    };
+    button(c, font, listen_mode(), mode, 14.0, INK);
     c.fill(save(), 22.0, ACCENT, 255);
     c.text(font, "Probar y guardar", save(), 17.0, (255, 255, 255));
     let status = if view.status.is_empty() {
@@ -305,16 +325,16 @@ pub fn card(c: &mut Canvas, font: &Font, view: &CardView) {
     c.text(font, "×", card_close(), 26.0, SOFT_INK);
 
     orb(c, 220.0, 190.0, 82.0);
-    let (word, color) = if view.listening {
-        ("Le escucho", LIVE)
+    if view.listening {
+        c.fill(card_talk(), 22.0, ACCENT, 255);
+        c.text(font, "Hablar", card_talk(), 21.0, (255, 255, 255));
     } else {
-        ("Sin voz: escriba abajo", SOFT_INK)
-    };
-    c.text(font, word, Area::new(56.0, 284.0, 328.0, 28.0), 19.0, color);
+        c.text(font, "Sin voz: escriba abajo", card_talk(), 19.0, SOFT_INK);
+    }
     c.text(
         font,
         view.said,
-        Area::new(48.0, 318.0, 344.0, 80.0),
+        Area::new(48.0, 326.0, 344.0, 76.0),
         21.0,
         INK,
     );
@@ -339,14 +359,14 @@ pub fn card(c: &mut Canvas, font: &Font, view: &CardView) {
 pub fn floating(c: &mut Canvas, font: &Font, bubble: Option<&str>, listening: bool) {
     orb(c, 418.0, 62.0, 46.0);
 
-    let status = Area::new(372.0, 122.0, 92.0, 36.0);
-    c.raised(status, 18.0, 4.0, SURFACE);
-    let (word, color) = if listening {
-        ("Escucho", LIVE)
+    let talk = floating_talk();
+    if listening {
+        c.fill(talk, 18.0, ACCENT, 255);
+        c.text(font, "Hablar", talk, 16.0, (255, 255, 255));
     } else {
-        ("Sin voz", SOFT_INK)
-    };
-    c.text(font, word, status, 16.0, color);
+        c.raised(talk, 18.0, 4.0, SURFACE);
+        c.text(font, "Sin voz", talk, 16.0, SOFT_INK);
+    }
     c.raised(floating_close(), 20.0, 4.0, SURFACE);
     c.text(font, "Cerrar", floating_close(), 17.0, INK);
 
