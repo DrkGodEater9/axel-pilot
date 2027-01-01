@@ -119,6 +119,7 @@ dependencies = [
  "uiautomation",
  "vosk",
  "windows 0.101.0",
+ "windows-core 0.101.0",
  "windows-sys 0.101.0",
 ]
 

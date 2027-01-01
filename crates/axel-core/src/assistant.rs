@@ -35,6 +35,8 @@ pub struct Assistant<D, G, S, M> {
     turns: Vec<Turn>,
     lessons: Vec<Lesson>,
     last_said: Option<String>,
+    /// A sentence overheard that has not proved to be for Axel yet.
+    unconfirmed: Option<String>,
 }
 
 impl<D: Desktop, G: Guide + Screen, S: Speaker, M: Model> Assistant<D, G, S, M> {
@@ -51,6 +53,7 @@ impl<D: Desktop, G: Guide + Screen, S: Speaker, M: Model> Assistant<D, G, S, M> 
             turns: Vec::new(),
             lessons: lesson::built_in(),
             last_said: None,
+            unconfirmed: None,
         }
     }
 
@@ -76,17 +79,10 @@ impl<D: Desktop, G: Guide + Screen, S: Speaker, M: Model> Assistant<D, G, S, M> 
         }
     }
 
-    /// Free questions count only when clearly addressed to Axel.
+    /// With a model any sentence may be a request; it decides. Without one
+    /// only clear requests count.
     fn asks_axel(&self, input: &str) -> bool {
-        let said = normalize(input);
-        needs_ai(input)
-            || (self.model.ready()
-                && (said
-                    .split(|c: char| !c.is_alphanumeric())
-                    .any(|w| matches!(w, "axel" | "aksel" | "acsel" | "axl"))
-                    || ["como hago", "enseñame", "ayudame a"]
-                        .iter()
-                        .any(|start| said.starts_with(start))))
+        needs_ai(input) || (self.model.ready() && input.split_whitespace().count() >= 2)
     }
 
     fn find_lesson(&self, phrase: &str) -> Option<usize> {
@@ -97,9 +93,30 @@ impl<D: Desktop, G: Guide + Screen, S: Speaker, M: Model> Assistant<D, G, S, M> 
         self.say(msg::GREETING);
     }
 
-    pub fn handle(&mut self, input: &str) -> Flow {
+    /// A sentence from the always open microphone. Unless it is clearly for
+    /// Axel, nothing is said or recorded until the model confirms it is.
+    pub fn overheard(&mut self, input: &str) -> Flow {
+        let local = match command::parse(input, &self.catalog) {
+            Command::Unknown => self.find_lesson(input).is_some(),
+            Command::Lesson(phrase) => self.find_lesson(&phrase).is_some(),
+            _ => true,
+        };
+        if local || needs_ai(input) || addressed(input) || !self.model.ready() {
+            return self.handle(input);
+        }
+        self.unconfirmed = Some(input.to_owned());
+        self.think(input);
+        self.unconfirmed = None;
+        Flow::Continue
+    }
+
+    fn remember(&mut self, input: &str) {
         self.history.add(false, input);
         self.turns.push(Turn::person(input));
+    }
+
+    pub fn handle(&mut self, input: &str) -> Flow {
+        self.remember(input);
         match command::parse(input, &self.catalog) {
             Command::Open(app) => self.open(&app),
             Command::Teach(app) => self.teach(&app),
@@ -212,20 +229,34 @@ impl<D: Desktop, G: Guide + Screen, S: Speaker, M: Model> Assistant<D, G, S, M> 
     /// Asks the model and does what it says, one step at a time.
     fn think(&mut self, goal: &str) {
         let mut turns = self.turns.clone();
-        self.say(msg::THINKING);
+        if self.unconfirmed.is_some() {
+            turns.push(Turn::person(goal));
+        } else {
+            self.say(msg::THINKING);
+        }
         for _ in 0..MOST_STEPS {
             let buttons = self.guide.visible_buttons();
             let system = brain::instructions(self.catalog.names(), &buttons);
             let reply = match self.model.complete(&system, &turns) {
                 Ok(reply) => reply,
+                // A television must not make Axel complain about the internet.
+                Err(_) if self.unconfirmed.is_some() => return,
                 Err(_) => return self.say(msg::AI_FAILED),
             };
-            match brain::read(&reply) {
+            let action = brain::read(&reply);
+            if action == Action::Ignore {
+                return;
+            }
+            if let Some(input) = self.unconfirmed.take() {
+                self.remember(&input);
+            }
+            match action {
                 Action::Open { app } | Action::Teach { app }
                     if self.catalog.find(&app).is_none() =>
                 {
                     return self.say(&msg::not_installed(&app));
                 }
+                Action::Ignore => return,
                 Action::Open { app } => {
                     if let Some(app) = self.catalog.find(&app).cloned() {
                         self.open(&app);
@@ -301,6 +332,16 @@ fn blank_document(app: &str) -> Option<[&'static str; 2]> {
         "powerpoint" => Some(["Presentación en blanco", "Blank Presentation"]),
         _ => None,
     }
+}
+
+/// Whether the person called Axel by name or asked for help outright.
+fn addressed(input: &str) -> bool {
+    let said = normalize(input);
+    said.split(|c: char| !c.is_alphanumeric())
+        .any(|w| matches!(w, "axel" | "aksel" | "acsel" | "axl"))
+        || ["como hago", "enseñame", "ayudame a"]
+            .iter()
+            .any(|start| said.starts_with(start))
 }
 
 /// Requests that only a language model could answer.
@@ -534,11 +575,25 @@ mod tests {
     }
 
     #[test]
-    fn talk_not_meant_for_axel_never_reaches_the_model() {
-        let a = with_model(&["x"]);
+    fn overheard_talk_leaves_no_trace_when_the_model_ignores_it() {
+        let mut a = with_model(&[r#"{"action":"ignore"}"#]);
+        a.overheard("mañana va a llover en todo el país");
+        assert!(a.speaker.0.is_empty());
+        assert!(a.turns.is_empty());
+    }
+
+    #[test]
+    fn overheard_requests_are_answered_without_announcing_the_wait() {
+        let mut a = with_model(&[r#"{"action":"answer","text":"Son las tres."}"#]);
+        a.overheard("me dices qué hora es");
+        assert_eq!(a.speaker.0, ["Son las tres."]);
+        assert_eq!(a.turns.len(), 2);
+    }
+
+    #[test]
+    fn without_a_model_only_clear_requests_count() {
+        let a = assistant(GuideOutcome::Clicked);
         assert!(!a.understands("cómo estás mi amor"));
         assert!(!a.understands("abre los ojos y mira bien esto"));
-        assert!(a.understands("Axel, cuánto es un dólar"));
-        assert!(a.understands("cómo hago para mandar un correo"));
     }
 }

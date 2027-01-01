@@ -76,8 +76,10 @@ impl State {
         match result {
             Ok((settings, models)) => {
                 self.saved_key = !settings.key.is_empty();
-                self.status = if settings.has_ai() {
-                    format!("¡Listo! Conectado con {}.", settings.model)
+                self.status = if settings.has_cloud_voice() {
+                    format!("¡Listo! Pienso con {} y oigo con IA.", settings.model)
+                } else if settings.has_ai() {
+                    format!("Conectado con {}. Oigo con la voz del PC.", settings.model)
                 } else {
                     "Guardado, sin inteligencia artificial.".into()
                 };
@@ -190,6 +192,7 @@ impl State {
         // A key and a model belong to one service: never send them to another.
         self.form.key.clear();
         self.form.model.clear();
+        self.form.voice_model.clear();
         self.models.clear();
         self.status.clear();
     }

@@ -9,7 +9,8 @@ use std::thread;
 
 use axel_ai::Client;
 use axel_core::assistant::{Assistant, Flow};
-use axel_core::command;
+use axel_core::catalog::Catalog;
+use axel_core::command::{self, Command};
 use axel_core::history::History;
 use axel_core::settings::Settings;
 
@@ -18,7 +19,7 @@ use crate::launcher::WinDesktop;
 use crate::signals::Signals;
 use crate::speaker::WinSpeaker;
 use crate::store;
-use crate::voice::Listener;
+use crate::voice;
 use crate::window::{Input, Message, Ui, Window};
 
 /// Runs AxelPilot until the window is closed.
@@ -39,6 +40,7 @@ pub fn run() -> Result<(), String> {
     let window = Window::create(sender.clone(), signals.clone())?;
     let ui = window.ui();
 
+    signals.use_voice(store::load());
     {
         let (ui, signals) = (ui.clone(), signals.clone());
         // Not joined: it ends with the process.
@@ -57,28 +59,40 @@ pub fn run() -> Result<(), String> {
 
 /// Listening starts on its own; if it fails, typing still works.
 fn listen(sender: Sender<Message>, ui: Arc<Ui>, signals: Arc<Signals>) {
-    let heard = ui.clone();
-    let listener = Listener::start(Path::new("model"), move |text| {
-        if signals.configuring.load(Ordering::Relaxed) {
-        } else if command::is_stop(&text) {
+    let ready = || {
+        ui.show_status("Le escucho");
+        ui.set_listening();
+    };
+    let heard = |text: String, cancelled: bool| {
+        if signals.configuring.load(Ordering::Relaxed) || signals.is_own_voice(&text, cancelled) {
+            return;
+        }
+        // The person is talking: Axel stops to listen.
+        signals.hush.store(true, Ordering::Relaxed);
+        if command::is_stop(&text) {
             signals.cancel.store(true, Ordering::Relaxed);
-        } else if !signals.is_deaf() {
-            heard.show_heard(&text);
-            // The assistant thread only ends when the program does.
-            let _ = sender.send(Message::Input(Input { text, spoken: true }));
+            return;
         }
-    });
-    match listener {
-        Ok(_listener) => {
-            ui.show_status("Le escucho");
-            ui.set_listening();
-            // The microphone stays open while this thread lives.
-            loop {
-                thread::park();
-            }
+        // A new order replaces the step Axel was waiting on.
+        if signals.busy.load(Ordering::Relaxed) && is_order(&text) {
+            signals.cancel.store(true, Ordering::Relaxed);
         }
-        Err(error) => ui.show_status(&format!("Sin voz ({error}). Escriba abajo.")),
+        ui.show_heard(&text);
+        // The assistant thread only ends when the program does.
+        let _ = sender.send(Message::Input(Input { text, spoken: true }));
+    };
+    if let Err(error) = voice::listen(Path::new("model"), &signals, ready, heard) {
+        ui.show_status(&format!("Sin voz ({error}). Escriba abajo."));
     }
+}
+
+/// Clearly asking Axel to do something else, not just talk in the room.
+fn is_order(text: &str) -> bool {
+    text.to_lowercase().contains("axel")
+        || matches!(
+            command::parse(text, &Catalog::default()),
+            Command::Open(_) | Command::Teach(_) | Command::Search(_) | Command::Show(_)
+        )
 }
 
 /// The AI connection and where to write what is said.
@@ -138,17 +152,27 @@ fn assist(messages: Receiver<Message>, ui: Arc<Ui>, signals: Arc<Signals>) {
         }
         signals.cancel.store(false, Ordering::Relaxed);
         signals.interrupt.store(true, Ordering::Relaxed);
-        if assistant.handle(&input.text) == Flow::Quit {
+        signals.busy.store(true, Ordering::Relaxed);
+        let flow = if input.spoken {
+            assistant.overheard(&input.text)
+        } else {
+            assistant.handle(&input.text)
+        };
+        signals.busy.store(false, Ordering::Relaxed);
+        if flow == Flow::Quit {
             // Dropping the assistant lets the goodbye be spoken first.
             drop(assistant);
             ui.close();
             return;
         }
-        // Discard what was heard while busy; keep the rest.
-        waiting.extend(
-            messages
-                .try_iter()
-                .filter(|m| !matches!(m, Message::Input(i) if i.spoken)),
-        );
+        // Keep everything typed, and only the last thing said while busy.
+        let mut last_said = None;
+        for message in messages.try_iter() {
+            match message {
+                Message::Input(input) if input.spoken => last_said = Some(input),
+                other => waiting.push_back(other),
+            }
+        }
+        waiting.extend(last_said.map(Message::Input));
     }
 }

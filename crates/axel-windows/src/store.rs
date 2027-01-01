@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use axel_core::history::History;
-use axel_core::settings::Settings;
+use axel_core::settings::{Settings, PROVIDERS};
 use windows_sys::Win32::Foundation::LocalFree;
 use windows_sys::Win32::Security::Cryptography::{
     CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
@@ -12,6 +12,22 @@ use windows_sys::Win32::Security::Cryptography::{
 
 fn folder() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|data| PathBuf::from(data).join("AxelPilot"))
+}
+
+/// On the very first start, the settings to show: a service with a free plan
+/// that both hears and thinks. Saved so the screen only opens by itself once.
+pub(crate) fn first_run() -> Option<Settings> {
+    if folder()?.join("settings.toml").exists() {
+        return None;
+    }
+    let provider = PROVIDERS.iter().position(|p| p.name == "Groq").unwrap_or(0);
+    let mut settings = Settings {
+        provider,
+        url: PROVIDERS[provider].url.to_owned(),
+        ..Settings::default()
+    };
+    save(&mut settings).ok()?;
+    Some(settings)
 }
 
 pub(crate) fn load() -> Settings {
