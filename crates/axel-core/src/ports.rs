@@ -44,6 +44,11 @@ pub trait Guide {
 pub trait Screen {
     /// Names of the buttons and menus the person can see right now.
     fn visible_buttons(&mut self) -> Vec<String>;
+
+    /// Whether the person asked to stop what is being done.
+    fn cancelled(&self) -> bool {
+        false
+    }
 }
 
 /// A language model reached with the person's own key.

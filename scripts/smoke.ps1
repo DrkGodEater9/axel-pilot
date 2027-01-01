@@ -32,6 +32,10 @@ while ($app.MainWindowHandle -eq 0 -and $clock.Elapsed.TotalSeconds -lt 20) {
 Start-Sleep 5
 $app.Refresh()
 "memory: $([math]::Round($app.WorkingSet64 / 1MB)) MB"
+# Opening it twice must not leave two of them listening.
+$second = Start-Process dist/axel-pilot.exe -PassThru
+Start-Sleep 3
+"second copy closed by itself: $($second.HasExited)"
 Save-Screen "1-start"
 
 # 0xF1 is n with tilde, spelled out so the file encoding does not matter.

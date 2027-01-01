@@ -183,6 +183,7 @@ impl State {
             self.other_model(true);
         } else if on(screens::keep_history()) {
             self.form.keep_history = !self.form.keep_history;
+            self.status = "Pulse Probar y guardar para aplicarlo.".into();
         } else if on(screens::listen_mode()) {
             self.form.button_only = !self.form.button_only;
             self.status = "Pulse Probar y guardar para aplicarlo.".into();

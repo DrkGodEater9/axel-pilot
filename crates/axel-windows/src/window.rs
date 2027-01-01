@@ -21,6 +21,8 @@ use crate::{clipboard, store, surface, wide};
 const REFRESH: u32 = WM_APP + 1;
 const COMPACT: u32 = WM_APP + 2;
 const SAID: u32 = WM_APP + 3;
+/// Sent by a second Axel that was opened by mistake.
+pub(crate) const SHOW_CARD: u32 = WM_APP + 4;
 const HIDE_BUBBLE: usize = 1;
 
 /// Something the person typed or said.
@@ -79,9 +81,9 @@ impl Ui {
         }
     }
 
-    /// The microphone is open; the ball says so.
-    pub fn set_listening(&self) {
-        self.update(|v| v.listening = true);
+    /// Whether the microphone is open; the ball says so.
+    pub fn set_listening(&self, listening: bool) {
+        self.update(|v| v.listening = listening);
     }
 
     pub fn show_status(&self, text: &str) {
@@ -190,6 +192,14 @@ unsafe fn place(window: HWND, compact: bool) {
         0,
         SWP_NOSIZE | SWP_NOACTIVATE,
     );
+}
+
+/// Brings back the card in the middle of the screen.
+unsafe fn expand(window: HWND, ui: &Ui) {
+    ui.signals.compact.store(false, Ordering::Relaxed);
+    render(window, ui);
+    place(window, false);
+    SetForegroundWindow(window);
 }
 
 /// The window and its message loop. Create and run on the main thread.
@@ -317,6 +327,7 @@ fn talk(ui: &Ui) {
 fn submit(ui: &Ui, text: String) {
     // A stop word cannot wait in line behind the step it has to stop.
     if command::is_stop(&text) {
+        ui.signals.hush.store(true, Ordering::Relaxed);
         ui.signals.cancel.store(true, Ordering::Relaxed);
     } else if let Some(input) = INPUT.get() {
         // The assistant thread only ends when the program does.
@@ -379,6 +390,7 @@ unsafe extern "system" fn window_proc(
                 place(window, true);
             }
         }
+        SHOW_CARD => expand(window, ui),
         // Axel said something: open the bubble and start its countdown.
         SAID => {
             ui.bubble.store(true, Ordering::Relaxed);
@@ -425,10 +437,7 @@ unsafe extern "system" fn window_proc(
                 } else if screens::floating_talk().contains(x, y) {
                     talk(ui);
                 } else {
-                    ui.signals.compact.store(false, Ordering::Relaxed);
-                    render(window, ui);
-                    place(window, false);
-                    SetForegroundWindow(window);
+                    expand(window, ui);
                 }
             } else {
                 act(window, ui, |view| view.click(x, y));

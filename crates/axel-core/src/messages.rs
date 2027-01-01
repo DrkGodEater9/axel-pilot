@@ -7,9 +7,8 @@ pub const YES: &str = "Dígame.";
 pub const NEEDS_AI: &str =
     "Para eso necesito la inteligencia artificial. Pida que le pongan la clave con el botón IA.";
 pub const THINKING: &str = "Un momento, lo estoy pensando.";
-pub const AI_FAILED: &str =
-    "No pude hablar con la inteligencia artificial. Revise el internet o la clave en el botón IA.";
 pub const AI_GAVE_UP: &str = "Llevamos muchos pasos. Paremos aquí y me dice cómo va.";
+pub const UNCLEAR: &str = "No entendí bien la respuesta. Pídamelo otra vez, por favor.";
 pub const GOODBYE: &str = "Hasta luego.";
 pub const NOTHING_TO_REPEAT: &str = "Todavía no he dicho nada.";
 pub const WELL_DONE: &str = "Muy bien.";
@@ -57,4 +56,8 @@ pub fn did_not_open(name: &str) -> String {
 
 pub fn blank_page(button: &str) -> String {
     format!("Para empezar, haga clic en {button}.")
+}
+
+pub fn ai_failed(reason: &str) -> String {
+    format!("No pude usar la inteligencia artificial. {reason}. Revise el botón IA.")
 }

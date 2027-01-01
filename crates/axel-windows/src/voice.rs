@@ -3,6 +3,7 @@
 
 use std::path::Path;
 use std::sync::mpsc::{channel, Sender};
+use std::time::Duration;
 
 use axel_core::audio::{wav, Sentences};
 use axel_core::gate::SilenceGate;
@@ -13,6 +14,9 @@ use vosk::{DecodingState, Model, Recognizer};
 
 use crate::aec;
 use crate::signals::Signals;
+
+/// A working microphone sends audio all the time.
+const SILENT: Duration = Duration::from_secs(10);
 
 /// Recognition on this PC. Loaded only when needed: it takes most of the memory.
 struct Local {
@@ -68,7 +72,7 @@ impl Local {
     }
 }
 
-/// Listens until the program ends. `on_sentence` also learns whether the
+/// Listens until the microphone stops working. `on_sentence` also learns whether the
 /// speakers' sound was removed from the microphone.
 pub(crate) fn listen(
     model_dir: &Path,
@@ -79,6 +83,8 @@ pub(crate) fn listen(
     let (sender, receiver) = channel::<Vec<i16>>();
     // `_stream` keeps the plain microphone open while we listen.
     let (rate, cancelled, _stream) = if aec::start(sender.clone()).is_some() {
+        // Only the canceller writes now, so the channel closes if it stops.
+        drop(sender);
         (aec::RATE, true, None)
     } else {
         let (rate, stream) = microphone(sender)?;
@@ -92,7 +98,8 @@ pub(crate) fn listen(
     ready();
 
     let mut sentences = Sentences::new(rate);
-    for chunk in receiver {
+    // A microphone that is unplugged simply goes quiet.
+    while let Ok(chunk) = receiver.recv_timeout(SILENT) {
         let settings = signals.voice_settings();
         // In button mode nothing is processed, let alone sent, until pressed.
         if settings.button_only && !signals.attending() && !sentences.mid_sentence() {

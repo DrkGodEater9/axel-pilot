@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
 
 use axel_ai::Client;
 use axel_core::assistant::{Assistant, Flow};
@@ -23,8 +24,13 @@ use crate::store;
 use crate::voice;
 use crate::window::{Input, Message, Ui, Window};
 
+const RETRY: Duration = Duration::from_secs(5);
+
 /// Runs AxelPilot until the window is closed.
 pub fn run() -> Result<(), String> {
+    if crate::instance::already_running() {
+        return Ok(());
+    }
     crate::enable_high_dpi();
     // The speech library cannot read paths with accents (C:\Users\Jos\u{e9}), so the
     // model is opened by a relative name from the program's folder.
@@ -60,10 +66,6 @@ pub fn run() -> Result<(), String> {
 
 /// Listening starts on its own; if it fails, typing still works.
 fn listen(sender: Sender<Message>, ui: Arc<Ui>, signals: Arc<Signals>) {
-    let ready = || {
-        ui.show_status("Le escucho");
-        ui.set_listening();
-    };
     let heard = |text: String, cancelled: bool| {
         if signals.configuring.load(Ordering::Relaxed) || signals.is_own_voice(&text, cancelled) {
             return;
@@ -99,8 +101,24 @@ fn listen(sender: Sender<Message>, ui: Arc<Ui>, signals: Arc<Signals>) {
             spoken: true,
         }));
     };
-    if let Err(error) = voice::listen(Path::new("model"), &signals, ready, heard) {
-        ui.show_status(&format!("Sin voz ({error}). Escriba abajo."));
+    // Tries again, so a microphone plugged in later just works.
+    let mut reported = false;
+    loop {
+        let mut worked = false;
+        let ready = || {
+            worked = true;
+            ui.show_status("Le escucho");
+            ui.set_listening(true);
+        };
+        let result = voice::listen(Path::new("model"), &signals, ready, &heard);
+        if let Err(error) = result {
+            if worked || !reported {
+                ui.set_listening(false);
+                ui.show_status(&format!("Sin voz ({error}). Escriba abajo."));
+                reported = true;
+            }
+        }
+        thread::sleep(RETRY);
     }
 }
 

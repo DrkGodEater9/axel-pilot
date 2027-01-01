@@ -262,6 +262,10 @@ impl Guide for WinGuide {
 }
 
 impl Screen for WinGuide {
+    fn cancelled(&self) -> bool {
+        self.signals.cancelled()
+    }
+
     fn visible_buttons(&mut self) -> Vec<String> {
         self.target_window(Place::Window)
             .and_then(|window| self.buttons(window).ok())
