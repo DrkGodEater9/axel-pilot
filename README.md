@@ -2,6 +2,8 @@
 
 Voice-guided Windows assistant that teaches older and less tech-savvy people to use their PC, step by step.
 
+**[⬇ Download the installer for Windows](https://github.com/DrkGodEater9/axel-pilot/releases/latest/download/AxelPilot-Instalar.exe)** · Double-click it and press **Instalar**. [More details](#try-it-without-programming).
+
 ```text
 Usted: abre power point
 Axel: Abriendo PowerPoint.
