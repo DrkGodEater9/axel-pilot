@@ -38,6 +38,10 @@ impl Local {
         })
     }
 
+    fn mid_sentence(&mut self) -> bool {
+        !self.recognizer.partial_result().partial.is_empty()
+    }
+
     fn push(&mut self, chunk: Vec<i16>, on_sentence: &dyn Fn(String)) {
         for samples in self.gate.push(chunk) {
             let state = self.recognizer.accept_waveform(&samples);
@@ -93,6 +97,12 @@ pub(crate) fn listen(
         // In button mode nothing is processed, let alone sent, until pressed.
         if settings.button_only && !signals.attending() && !sentences.mid_sentence() {
             continue;
+        }
+        // Whoever started in time gets to finish the sentence.
+        if signals.attending()
+            && (sentences.mid_sentence() || local.as_mut().is_some_and(Local::mid_sentence))
+        {
+            signals.attend();
         }
         if settings.has_cloud_voice() {
             let Some(clip) = sentences.push(chunk) else {
