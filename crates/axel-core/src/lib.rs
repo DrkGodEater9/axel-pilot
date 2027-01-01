@@ -4,10 +4,13 @@
 //! through the traits in [`ports`], so all behaviour can be tested anywhere.
 
 pub mod assistant;
+pub mod audio;
 pub mod brain;
 pub mod catalog;
 pub mod command;
+pub mod echo;
 pub mod gate;
+pub mod hearing;
 pub mod history;
 pub mod lesson;
 pub mod messages;

@@ -9,7 +9,7 @@ Usted: abre power point
 Axel: Abriendo PowerPoint.
 ```
 
-Axel speaks Spanish. It recognizes speech on the PC itself and works without AI. With your own AI key it also answers questions and guides tasks it has no lesson for.
+Axel speaks Spanish. With your own AI key it hears much better, answers questions and guides tasks it has no lesson for. Without one it still works for the basics, recognizing speech on the PC.
 
 **Status:** first prototype. It builds and passes its tests on Windows, but has not been tried on a real PC. See the [roadmap](docs/roadmap.md).
 
@@ -69,20 +69,22 @@ Button names have not all been checked against real Office installations. If Axe
 
 ## Connect an AI
 
-Optional. It costs whatever your AI service charges.
+Recommended, and asked for on the first start. It costs whatever your AI service charges; Groq has a free plan with limits.
 
-1. Press **IA** on the Axel window.
+1. On the first start the screen opens by itself. Later, press **IA** on the Axel window.
 2. Choose the service with the arrows: OpenAI, Anthropic, Google Gemini, Groq, OpenRouter, Ollama on the same PC, or any OpenAI-compatible address.
 3. Click the key box and paste your API key with Ctrl+V.
 4. Press **Probar y guardar**. Axel picks a small model; the arrows next to **Modelo** change it.
 
-Typed questions go to the AI when no command or lesson applies. Spoken ones only if they mention "Axel" or start with "cómo hago", "enséñame" or "ayúdame a", so a television does not use up your credit.
+Better hearing needs a service with speech recognition, such as Groq or OpenAI. With the others Axel keeps using the recognizer on the PC.
+
+Axel listens all the time. The AI decides whether a sentence was meant for him and ignores the rest. You can talk while Axel is talking: he stops as soon as he understands you.
 
 The AI can open an installed program, search the web, answer, or highlight one button at a time for you to click. It cannot click, type or run anything by itself.
 
 ## Privacy
 
-- Speech is recognized on the PC. Audio is never sent or saved.
+- With a service that has speech recognition, every sentence the microphone picks up, the television included, is sent to it as audio and counts against your quota. Without one, speech is recognized on the PC and no audio leaves it. Audio is never saved.
 - The AI service receives what you asked, the last few sentences of the conversation, the names of installed programs and the names of the buttons and menus on screen. Not document contents, lists or screenshots.
 - The key is encrypted with your Windows account and stored in `%APPDATA%\AxelPilot`.
 - **Historial** shows what was said, stored in the same folder. You can delete it, or turn it off in the **IA** screen.

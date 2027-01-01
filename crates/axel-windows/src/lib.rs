@@ -1,6 +1,7 @@
 //! Windows side of AxelPilot. On other systems this crate is empty.
 #![cfg(windows)]
 
+mod aec;
 mod app;
 mod apps;
 mod clipboard;

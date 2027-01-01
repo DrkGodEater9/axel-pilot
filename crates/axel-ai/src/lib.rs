@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use axel_core::brain::{Turn, Who};
+use axel_core::hearing;
 use axel_core::ports::Model;
 use axel_core::settings::{Api, Settings};
 use serde_json::{json, Value};
@@ -50,18 +51,67 @@ pub fn check(mut settings: Settings) -> Result<(Settings, Vec<String>), String> 
     }
     let listed = models(&settings);
     if settings.model.is_empty() {
-        let listed = listed.clone()?;
-        settings.model = pick(&listed).ok_or("El servicio no ofrece ningún modelo")?;
+        let chat: Vec<String> = listed
+            .clone()?
+            .into_iter()
+            .filter(|id| is_chat(id))
+            .collect();
+        settings.model = pick(&chat).ok_or("El servicio no ofrece ningún modelo")?;
     }
     complete(
         &settings,
         "Responde solo: listo",
         &[Turn::person("¿Estás?")],
     )?;
-    Ok((settings, listed.unwrap_or_default()))
+    let all = listed.unwrap_or_default();
+    settings.voice_model = pick_voice(&all).unwrap_or_default();
+    Ok((settings, all.into_iter().filter(|id| is_chat(id)).collect()))
 }
 
-/// Chat models the service offers.
+/// Turns a recorded sentence (WAV) into text with the person's service.
+pub fn transcribe(settings: &Settings, wav: &[u8]) -> Result<Option<String>, String> {
+    const EDGE: &str = "axel-audio-boundary";
+    let mut body = Vec::with_capacity(wav.len() + 512);
+    for (name, value) in [
+        ("model", settings.voice_model.as_str()),
+        ("language", "es"),
+        ("response_format", "json"),
+    ] {
+        let part = format!(
+            "--{EDGE}\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+        );
+        body.extend_from_slice(part.as_bytes());
+    }
+    let head = format!(
+        "--{EDGE}\r\ncontent-disposition: form-data; name=\"file\"; filename=\"voz.wav\"\r\n\
+         content-type: audio/wav\r\n\r\n"
+    );
+    body.extend_from_slice(head.as_bytes());
+    body.extend_from_slice(wav);
+    body.extend_from_slice(format!("\r\n--{EDGE}--\r\n").as_bytes());
+
+    let url = format!(
+        "{}/audio/transcriptions",
+        settings.url.trim_end_matches('/')
+    );
+    let mut request = agent().post(&url).header(
+        "content-type",
+        &format!("multipart/form-data; boundary={EDGE}"),
+    );
+    for (name, value) in headers(settings) {
+        request = request.header(name, &value);
+    }
+    let reply: Value = request
+        .send(&body[..])
+        .and_then(|mut r| r.body_mut().read_json())
+        .map_err(explain)?;
+    let text = reply["text"]
+        .as_str()
+        .ok_or("El servicio respondió algo que no entiendo")?;
+    Ok(hearing::clean(text))
+}
+
+/// Every model the service offers.
 pub fn models(settings: &Settings) -> Result<Vec<String>, String> {
     let url = format!("{}/models", settings.url.trim_end_matches('/'));
     let mut request = agent().get(&url);
@@ -78,30 +128,50 @@ pub fn models(settings: &Settings) -> Result<Vec<String>, String> {
         .flatten()
         .filter_map(|m| m["id"].as_str())
         .map(|id| id.strip_prefix("models/").unwrap_or(id).to_owned())
-        .filter(|id| {
-            let id = id.to_lowercase();
-            ![
-                "embed",
-                "whisper",
-                "tts",
-                "audio",
-                "image",
-                "dall",
-                "moderation",
-                "realtime",
-                "transcribe",
-                "guard",
-                "sora",
-                "veo",
-                "imagen",
-            ]
-            .iter()
-            .any(|other| id.contains(other))
-        })
         .collect();
     names.sort();
     names.dedup();
     Ok(names)
+}
+
+fn is_chat(id: &str) -> bool {
+    let id = id.to_lowercase();
+    ![
+        "embed",
+        "whisper",
+        "tts",
+        "audio",
+        "image",
+        "dall",
+        "moderation",
+        "realtime",
+        "transcribe",
+        "guard",
+        "sora",
+        "veo",
+        "imagen",
+    ]
+    .iter()
+    .any(|other| id.contains(other))
+}
+
+fn pick_voice(models: &[String]) -> Option<String> {
+    [
+        "whisper-large-v3-turbo",
+        "gpt-transcribe",
+        "whisper",
+        "transcribe",
+    ]
+    .iter()
+    .find_map(|wanted| {
+        models.iter().find(|m| {
+            m.contains(wanted)
+                && !["diarize", "live", "realtime"]
+                    .iter()
+                    .any(|k| m.contains(k))
+        })
+    })
+    .cloned()
 }
 
 /// A small, cheap model is enough for short instructions.
@@ -247,17 +317,29 @@ mod tests {
     #[test]
     fn checking_picks_a_small_model_and_sends_the_key() {
         let (settings, served) = server(vec![
-            r#"{"data":[{"id":"big-1"},{"id":"small-mini"},{"id":"text-embedding"}]}"#,
+            r#"{"data":[{"id":"big-1"},{"id":"small-mini"},{"id":"text-embedding"},{"id":"whisper-large-v3-turbo"}]}"#,
             r#"{"choices":[{"message":{"content":"listo"}}]}"#,
         ]);
         let (kept, offered) = check(settings).expect("works");
         assert_eq!(kept.model, "small-mini");
+        assert_eq!(kept.voice_model, "whisper-large-v3-turbo");
         assert_eq!(offered, ["big-1", "small-mini"]);
         let requests = served.join().expect("served");
         assert!(requests[1].starts_with("POST /v1/chat/completions"));
         assert!(requests[1]
             .to_lowercase()
             .contains("authorization: bearer k-123"));
+    }
+
+    #[test]
+    fn a_recording_is_sent_and_its_text_returned() {
+        let (mut settings, served) = server(vec![r#"{"text":" Abre Word. "}"#]);
+        settings.voice_model = "w".into();
+        let text = transcribe(&settings, b"RIFFdata");
+        assert_eq!(text, Ok(Some("Abre Word".into())));
+        let request = served.join().expect("served").remove(0);
+        assert!(request.starts_with("POST /v1/audio/transcriptions"));
+        assert!(request.contains("filename=\"voz.wav\""));
     }
 
     #[test]

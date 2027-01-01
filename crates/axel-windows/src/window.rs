@@ -61,8 +61,14 @@ impl Ui {
         unsafe { PostMessageW(self.window as HWND, SAID, reading_ms, 0) };
     }
 
+    /// Always shows what was understood, so the person knows they were heard.
     pub fn show_heard(&self, text: &str) {
-        self.update(|v| v.heard = format!("Escuché: {text}"));
+        let heard = format!("Escuché: {text}");
+        if self.signals.compact.load(Ordering::Relaxed) {
+            self.show_said(&heard);
+        } else {
+            self.update(|v| v.heard = heard);
+        }
     }
 
     /// The microphone is open; the ball says so.
@@ -226,6 +232,14 @@ impl Window {
             UI.set(ui.clone()).map_err(|_| "la ventana ya existe")?;
             INPUT.set(input).map_err(|_| "la ventana ya existe")?;
 
+            if let Some(settings) = store::first_run() {
+                if let Ok(mut view) = ui.view.lock() {
+                    view.show_settings(settings);
+                    view.status =
+                        "Pida a un familiar que pegue la clave. Groq tiene plan gratis.".into();
+                }
+                ui.signals.configuring.store(true, Ordering::Relaxed);
+            }
             render(window, &ui);
             place(window, false);
             ShowWindow(window, SW_SHOW);
@@ -314,6 +328,9 @@ fn save(ui: Arc<Ui>, mut settings: Settings) {
             }
             Ok((settings, models))
         });
+        if let Ok((settings, _)) = &result {
+            ui.signals.use_voice(settings.clone());
+        }
         ui.update(|v| v.checked(result));
     });
 }

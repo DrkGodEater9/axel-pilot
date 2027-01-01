@@ -47,6 +47,8 @@ pub struct Settings {
     pub provider: usize,
     pub url: String,
     pub model: String,
+    /// Speech recognition model; empty uses the one on this PC.
+    pub voice_model: String,
     /// Never written as is: the platform encrypts it before saving.
     #[serde(skip)]
     pub key: String,
@@ -61,6 +63,7 @@ impl Default for Settings {
             provider: 0,
             url: PROVIDERS[0].url.to_owned(),
             model: String::new(),
+            voice_model: String::new(),
             key: String::new(),
             sealed_key: String::new(),
             keep_history: true,
@@ -76,6 +79,11 @@ impl Settings {
     /// Enough to make a request. A model on this PC needs no key.
     pub fn has_ai(&self) -> bool {
         !self.model.is_empty() && self.safe_url() && (!self.key.is_empty() || self.is_local())
+    }
+
+    /// Whether the service can also turn speech into text.
+    pub fn has_cloud_voice(&self) -> bool {
+        self.has_ai() && !self.voice_model.is_empty()
     }
 
     fn is_local(&self) -> bool {

@@ -12,7 +12,7 @@ AxelPilot targets older and less tech-savvy people on slow Windows PCs.
 
 ## Flow
 
-1. Speech to text on the PC.
+1. Speech to text: the configured service, or on the PC without one or without internet. Windows echo cancellation removes Axel's own voice.
 2. Known command or lesson: run it locally.
 3. Otherwise: ask the service the person configured, with their own key. The model picks one action from a closed list.
 4. Act, or highlight the control with a neon frame and wait for the click.

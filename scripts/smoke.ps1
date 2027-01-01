@@ -21,6 +21,9 @@ function Save-Screen($name) {
 }
 
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
+# An existing settings file: this is not the first start.
+New-Item -ItemType Directory -Force "$env:APPDATA\AxelPilot" | Out-Null
+Set-Content "$env:APPDATA\AxelPilot\settings.toml" ""
 $app = Start-Process dist/axel-pilot.exe -PassThru
 while ($app.MainWindowHandle -eq 0 -and $clock.Elapsed.TotalSeconds -lt 20) {
     Start-Sleep -Milliseconds 50; $app.Refresh()
@@ -75,7 +78,7 @@ $server = Start-Job {
     while ($true) {
         $request = $listener.GetContext()
         $body = if ($request.Request.HttpMethod -eq "GET") {
-            '{"data":[{"id":"tiny-mini"}]}'
+            '{"data":[{"id":"tiny-mini"},{"id":"whisper-large-v3-turbo"}]}'
         } else {
             '{"choices":[{"message":{"content":"{\"action\":\"open\",\"app\":\"Character Map\"}"}}]}'
         }
@@ -99,8 +102,8 @@ function Send-Text($words) {
         [Smoke.Win]::PostMessage($window, 0x0102, [IntPtr][int]$letter, [IntPtr]::Zero) | Out-Null
     }
 }
-Send-Click 320 62                                  # IA
-foreach ($i in 1..5) { Send-Click 372 138 }        # the service on this PC
+# The first start opens the AI screen by itself, on Groq.
+foreach ($i in 1..2) { Send-Click 372 138 }        # the service on this PC
 Send-Click 220 206                                 # the key box
 Send-Text "clave-de-prueba"
 Send-Click 220 452                                 # try and save
@@ -108,6 +111,7 @@ Start-Sleep 4
 Save-Screen "3-settings"
 $saved = Get-Content "$env:APPDATA\AxelPilot\settings.toml" -Raw
 "settings saved: $([bool]($saved -match 'tiny-mini'))"
+"speech service chosen: $([bool]($saved -match 'voice_model = "whisper'))"
 "key encrypted: $($saved -match 'sealed_key = ""[0-9a-f]{40,}' -and $saved -notmatch 'clave-de-prueba')"
 Send-Click 86 62                                   # back
 Send-Text ("necesito un favor especial" + [char]13)
