@@ -1,13 +1,14 @@
 //! Microphone through the echo canceller built into Windows (Voice Capture DSP):
 //! it subtracts what the speakers are playing, so Axel does not hear himself.
 
-use std::cell::{Cell, UnsafeCell};
 use std::mem::ManuallyDrop;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Sender};
+use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use windows::core::{Interface, Result, GUID};
+use windows::core::{Error, Interface, Result, GUID};
 use windows::Win32::Foundation::{E_POINTER, PROPERTYKEY};
 use windows::Win32::Media::Audio::WAVEFORMATEX;
 use windows::Win32::Media::DxMediaObjects::{
@@ -39,16 +40,17 @@ const SOURCE_MODE: PROPERTYKEY = PROPERTYKEY {
 /// One microphone, echo cancellation only.
 const ECHO_CANCELLATION: i32 = 0;
 
-/// The memory the canceller writes into.
+/// The memory the canceller writes into. COM objects must be shareable
+/// between threads, though this one stays on the capture thread.
 #[windows_core::implement(IMediaBuffer)]
 struct Buffer {
-    bytes: UnsafeCell<Box<[u8]>>,
-    length: Cell<u32>,
+    bytes: Mutex<Box<[u8]>>,
+    length: AtomicU32,
 }
 
 impl IMediaBuffer_Impl for Buffer_Impl {
     fn SetLength(&self, length: u32) -> Result<()> {
-        self.length.set(length);
+        self.length.store(length, Ordering::Relaxed);
         Ok(())
     }
 
@@ -60,13 +62,19 @@ impl IMediaBuffer_Impl for Buffer_Impl {
         if buffer.is_null() && length.is_null() {
             return Err(E_POINTER.into());
         }
+        // The slice never moves, so its address outlives the lock.
+        let start = self
+            .bytes
+            .lock()
+            .map_err(|_| Error::from(E_POINTER))?
+            .as_mut_ptr();
         // SAFETY: the pointers that are not null are valid for writing.
         unsafe {
             if !buffer.is_null() {
-                *buffer = (*self.bytes.get()).as_mut_ptr();
+                *buffer = start;
             }
             if !length.is_null() {
-                *length = self.length.get();
+                *length = self.length.load(Ordering::Relaxed);
             }
         }
         Ok(())
@@ -122,8 +130,8 @@ fn capture(audio: &Sender<Vec<i16>>, started: &Sender<bool>) -> Result<()> {
         dsp.AllocateStreamingResources()?;
 
         let buffer: IMediaBuffer = Buffer {
-            bytes: UnsafeCell::new(vec![0; BUFFER_BYTES].into_boxed_slice()),
-            length: Cell::new(0),
+            bytes: Mutex::new(vec![0; BUFFER_BYTES].into_boxed_slice()),
+            length: AtomicU32::new(0),
         }
         .into();
         let mut output = [DMO_OUTPUT_DATA_BUFFER {
